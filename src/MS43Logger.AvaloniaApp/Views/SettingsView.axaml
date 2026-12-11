@@ -53,6 +53,14 @@
             </DockPanel>
         </Border>
 
+        <Border DockPanel.Dock="Bottom" Margin="0,16,0,0" Padding="0,8,0,0"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0">
+            <HyperlinkButton Name="SupportLink" Content="Support MS43 Tuner on Ko-fi"
+                             NavigateUri="https://ko-fi.com/raph559" ToolTip.Tip="Open ko-fi.com/raph559 in your browser"
+                             Foreground="{DynamicResource NowTextBrush}" HorizontalAlignment="Center"
+                             FocusAdorner="{StaticResource FocusRing}" />
+        </Border>
+
         <!-- The scroll bar never auto-hides: at 1024 x 680 it is the only sign that the Saving section is below. It takes
              the right edge of the column, which the close button shares; the controls give way to it while it shows. -->
         <ScrollViewer Margin="0,24,0,0" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">

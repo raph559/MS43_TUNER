@@ -466,6 +466,14 @@ internal static class GateClickThrough
         c.Press("BakSwitch", "keeps a .bak before the first save, saved", () => settings.KeepBackup != bak);
         var log = settings.AppendEditLog;
         c.Press("EditLogSwitch", "adds changes to the edit log, saved", () => settings.AppendEditLog != log);
+        var support = c.Named<HyperlinkButton>("SupportLink");
+        Uri? destination = null;
+        support.Click += (_, _) =>
+        {
+            destination = support.NavigateUri;
+            support.NavigateUri = null; // Capture the target without launching a browser during tests.
+        };
+        c.Press(support, "links to the project's Ko-fi page", () => destination == new Uri("https://ko-fi.com/raph559"));
         c.PressLast(c.Named<Button>("CloseButton"), c.Dialogs, "closes Settings", () => !c.Dialogs.IsOpen);
 
         // A settings file that cannot be written: the banner's Try again.
