@@ -16,7 +16,7 @@ Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin f
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D6.svg)](#what-you-need)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on%20Ko--fi-343B45?logo=kofi&logoColor=FF5E5B)](https://ko-fi.com/raph559)
 
-[What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First steps](#first-steps) · [Command line](#command-line-tool) · [Build and test](#build-and-test)
+[What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First steps](#first-steps) · [Command line](#command-line-tool) · [Build and test](#build-and-test) · [Buy me a coffee](#buy-me-a-coffee)
 
 </div>
 
@@ -309,6 +309,14 @@ This project is one of three that work together:
 ## Contributing
 
 Bug reports, logs from other engines and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Buy me a coffee
+
+If MS43 Tuner helped you track down a problem in a log or dial in a map on your BMW,
+you can [buy me a coffee on Ko-fi](https://ko-fi.com/raph559). ☕
+
+I work on these tools in my spare time. Your support helps cover spare ECUs, cables and other test equipment.
+All three MS43 projects are free and open source.
 
 ## License
 
