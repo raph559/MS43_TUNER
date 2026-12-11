@@ -6,8 +6,6 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
-## [0.2.1] - 2026-12-11
-
 ### Added
 
 - Settings now includes an optional [Ko-fi link](https://ko-fi.com/raph559) to support MS43 Tuner.
@@ -118,7 +116,6 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 - The Definition and Port pickers in the header open again: only the header's background drags the window.
 - Clicking a row in the Tune rail or the Compare list no longer moves the list: the clicked row stays where it was while Recent grows or the list is rebuilt.
 
-[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...v0.2.1
+[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/raph559/MS43_TUNER/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/raph559/MS43_TUNER/releases/tag/v0.1.0
