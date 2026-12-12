@@ -82,10 +82,10 @@ public sealed class LiveTuningTests : IDisposable
         {
             var (page, ecu, _) = await Attached(version: version, minor: minor);
             Assert.True(page.IsReadOnly);
-            Assert.Equal($"The ECU runs live-tuning overlay V{label}; this app works with V10.4 only. "
-                + "Flash the V10.4 bin to tune live. No live commands will be sent.", page.ReadOnlyReason);
+            Assert.Equal($"The ECU runs live-tuning overlay V{label}; this app works with V10.4, V10.5 or V11 only. "
+                + "Flash the V10.5 bin to tune live. No live commands will be sent.", page.ReadOnlyReason);
             Assert.False(page.HasVerifiedCatalogue);
-            Assert.Equal($"Overlay V{label} not supported: flash the V10.4 bin.", page.CatalogueText);
+            Assert.Equal($"Overlay V{label} not supported: flash the V10.5 bin.", page.CatalogueText);
             Assert.All(ecu.Requests, r => Assert.Equal(0x06, r[0]));
         }
     }

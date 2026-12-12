@@ -42,26 +42,26 @@ public static class OverlayMemory
         [.. OverlayContract.Load(table, placement.Offset),
             placement.DirectorySlot < BaseSlots ? (byte)255 : checked((byte)(placement.DirectorySlot - BaseSlots))];
 
-    public static OverlayStatus ReadStatus(IDs2Line line)
+    public static OverlayStatus ReadStatus(IDs2Line line, int version = OverlayProtocol.Version)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var first = line.Request(OverlayContract.Status());
-            ValidateSummary(first);
-            if (first[44] == 255) return ParseStatus(first, []);
+            ValidateSummary(first, version);
+            if (first[44] == 255) return ParseStatus(first, [], version);
             var pool = line.Read(PoolBAddress, PoolBBytes);
             var last = line.Request(OverlayContract.Status());
-            ValidateSummary(last);
-            if (first.SequenceEqual(last)) return ParseStatus(last, pool);
+            ValidateSummary(last, version);
+            if (first.SequenceEqual(last)) return ParseStatus(last, pool, version);
         }
         throw new InvalidDataException("Live allocations changed while reading their status. Retry after the ECU state settles.");
     }
 
-    public static OverlayStatus ParseStatus(IReadOnlyList<byte> reply, ReadOnlySpan<byte> poolB)
+    public static OverlayStatus ParseStatus(IReadOnlyList<byte> reply, ReadOnlySpan<byte> poolB, int version = OverlayProtocol.Version)
     {
-        ValidateSummary(reply);
+        ValidateSummary(reply, version);
         const int indexBytes = LookupBytes, indexOffset = LookupOffset;
-        var maps = OverlayCatalogue.Maps;
+        var maps = OverlayCatalogue.ForAllocation(version);
         var p = reply.Skip(3).ToArray();
         var entries = maps.Select(_ => new OverlayEntry(OverlayState.Free, 0, 0)).ToArray();
         var occupied = new List<(int Start, int End)>();
@@ -92,7 +92,7 @@ public static class OverlayMemory
         }
         if (BinaryPrimitives.ReadUInt16BigEndian(p.AsSpan(46)) != free)
             throw new InvalidDataException("Invalid live RAM accounting.");
-        return new(OverlayProtocol.Version, (p[5] & 1) != 0, false, entries, free,
+        return new(version, (p[5] & 1) != 0, false, entries, free,
             BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(48)), BinaryPrimitives.ReadUInt32BigEndian(p.AsSpan(52)),
             LimiterSettings.Read(p.AsSpan(56, 8)));
 
@@ -121,16 +121,18 @@ public static class OverlayMemory
         }
     }
 
-    private static void ValidateSummary(IReadOnlyList<byte> reply)
+    private static readonly byte[] OverlaySignature = "LTOV"u8.ToArray();
+
+    private static void ValidateSummary(IReadOnlyList<byte> reply, int version)
     {
         OverlayContract.ValidateFrame(reply);
-        if (reply.Count != 68 || reply[2] != 0xA0 || !reply.Skip(3).Take(5).SequenceEqual(new byte[] { 76, 84, 79, 86, OverlayProtocol.Version })
+        if (reply.Count != 68 || reply[2] != 0xA0 || reply[7] != version || !reply.Skip(3).Take(4).SequenceEqual(OverlaySignature)
             || (reply[8] & ~1) != 0) throw new InvalidDataException("Invalid overlay status.");
     }
 
     public static OverlayPlacement? Place(int table, OverlayStatus status)
     {
-        var maps = OverlayCatalogue.Maps;
+        var maps = OverlayCatalogue.ForAllocation(status.Version);
         if (table < 0 || table >= maps.Count || status.Tables.Count != maps.Count) throw new ArgumentException("Invalid live allocation request.");
         if (status.Tables[table].State != OverlayState.Free)
             return new(status.Tables[table].Offset, status.Tables[table].DirectorySlot);
@@ -160,9 +162,14 @@ public static class OverlayMemory
             .Select(g => (int?)g.Start).FirstOrDefault();
     }
 
+    /// <summary>A loaded VE still occupies its 512 bytes after being switched off.</summary>
+    public static OverlayMap? LoadedVe(OverlayStatus status) => status.Version == OverlayProtocol.VeVersion
+        ? OverlayCatalogue.MapsV11.FirstOrDefault(map => map.Group == "VE" && status.Tables[map.Index].State != OverlayState.Free)
+        : null;
+
     public static int LargestBlock(OverlayStatus status) => Gaps(status).Select(g => g.Bytes).DefaultIfEmpty().Max();
 
-    public static int? FreeFirst(int table, OverlayStatus status) => OverlayCatalogue.Maps
+    public static int? FreeFirst(int table, OverlayStatus status) => OverlayCatalogue.ForAllocation(status.Version)
         .Where(m => m.Index != table && status.Tables[m.Index].State != OverlayState.Free).OrderBy(m => m.Bytes)
         .Where(m => Place(table, status with { Tables = status.Tables.Select((e, i) => i == m.Index
             ? new OverlayEntry(OverlayState.Free, 0, 0) : e).ToArray() }) is not null)
@@ -170,7 +177,7 @@ public static class OverlayMemory
 
     private static IEnumerable<(int Start, int Bytes)> Gaps(OverlayStatus status, (int Start, int End)? extra = null, bool includeIndex = false)
     {
-        var ranges = OverlayCatalogue.Maps.Where(m => status.Tables[m.Index].State != OverlayState.Free)
+        var ranges = OverlayCatalogue.ForAllocation(status.Version).Where(m => status.Tables[m.Index].State != OverlayState.Free)
             .Select(m => (Start: status.Tables[m.Index].Offset, End: status.Tables[m.Index].Offset + m.Bytes)).ToList();
         ranges.AddRange(status.Tables.Where(e => e.State != OverlayState.Free).Select(RecordOffset).OfType<int>()
             .Select(at => (at, at + RecordBytes)));

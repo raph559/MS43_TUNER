@@ -37,16 +37,23 @@ public sealed class LiveEditStore(string path)
     public IReadOnlyList<string> OtherKeys(string flashKey) => Read().Keys.Where(k => k != flashKey).ToList();
 
     /// <summary>Replaces the edits kept for these flashed bytes (none: the key goes); the other keys are kept.</summary>
-    public void Save(string flashKey, IReadOnlyDictionary<string, byte[]> edits)
+    public void Save(string flashKey, IReadOnlyDictionary<string, byte[]> edits) => SaveMany([(flashKey, edits)]);
+
+    /// <summary>As <see cref="Save"/> for several keys, with one read and one write of the file.</summary>
+    public void SaveMany(IEnumerable<(string FlashKey, IReadOnlyDictionary<string, byte[]> Edits)> entries)
     {
+        ArgumentNullException.ThrowIfNull(entries);
         var all = Read();
-        if (edits.Count == 0)
+        foreach (var (flashKey, edits) in entries)
         {
-            all.Remove(flashKey);
-        }
-        else
-        {
-            all[flashKey] = edits.ToDictionary(e => e.Key, e => Convert.ToBase64String(e.Value));
+            if (edits.Count == 0)
+            {
+                all.Remove(flashKey);
+            }
+            else
+            {
+                all[flashKey] = edits.ToDictionary(e => e.Key, e => Convert.ToBase64String(e.Value));
+            }
         }
 
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;

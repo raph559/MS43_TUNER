@@ -32,6 +32,35 @@ public static class OverlayCatalogue
         .Append(new OverlayMap(OverlaySettings.BlipRatios, "blip_ratios", "Downshift blip: gear ratios", 0xCFFA0, 8, false, OverlaySettings.BlipRatiosGroup))
         .ToArray());
 
+    /// <summary>V10.5's flashed Fun settings: groups 138..142, 8 bytes each from 0x71350, in the calibration.</summary>
+    public const int CalibrationDefaults = 0x71350;
+
+    /// <summary><see cref="Maps"/> as V10.5 lays them out: the same, with groups 138..142 in the calibration.</summary>
+    public static IReadOnlyList<OverlayMap> MapsV105 { get; } = Array.AsReadOnly(Maps
+        .Select(map => map.Index >= OverlaySettings.Pops ? map with { Address = CalibrationDefaults + (map.Index - OverlaySettings.Pops) * 8 } : map)
+        .ToArray());
+
+    /// <summary>V11 keeps every V10.5 ID and adds VE1 through VE8 as native 16-bit tables.</summary>
+    public static IReadOnlyList<OverlayMap> MapsV11 { get; } = Array.AsReadOnly(MapsV105
+        .Concat(Enumerable.Range(0, 8).Select(i => Word(143 + i, $"ip_map_ve_{i + 1}__map__n", "VE", 0x7EE20 + 512 * i, 512)
+            with { ShortName = $"VE{i + 1}" }))
+        .ToArray());
+
+    // Status has no minor byte. Both V10 layouts have the same IDs and lengths.
+    internal static IReadOnlyList<OverlayMap> ForAllocation(int version) => version switch
+    {
+        OverlayProtocol.Version => Maps,
+        OverlayProtocol.VeVersion => MapsV11,
+        _ => throw new InvalidDataException("Unknown live allocation layout."),
+    };
+
+    /// <summary>The catalogue of the overlay of minor <paramref name="minor"/>: V10.5's from 5 on, V10.4's before.</summary>
+    public static IReadOnlyList<OverlayMap> For(int minor) => minor >= 5 ? MapsV105 : Maps;
+
+    /// <summary>The catalogue of the overlay in <paramref name="header"/>; V10.4's without one.</summary>
+    public static IReadOnlyList<OverlayMap> For(OverlayHeader? header) =>
+        header is { Version: OverlayProtocol.VeVersion, Minor: 0 } ? MapsV11 : For(header?.Minor ?? 4);
+
     private static IReadOnlyList<OverlayMap> LoadCatalogue()
     {
         var assembly = typeof(OverlayCatalogue).Assembly;

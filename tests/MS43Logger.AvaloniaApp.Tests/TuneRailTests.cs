@@ -13,6 +13,11 @@ public sealed class TuneRailTests : IDisposable
 
     internal static string? Local(string name)
     {
+        if (Environment.GetEnvironmentVariable("MS43_TESTDATA") is { Length: > 0 } folder)
+        {
+            var file = Path.Combine(folder, name);
+            return File.Exists(file) ? file : null;
+        }
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             var path = Path.Combine(directory.FullName, "testdata", "local", name);

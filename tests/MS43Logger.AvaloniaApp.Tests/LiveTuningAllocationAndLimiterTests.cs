@@ -15,6 +15,48 @@ namespace MS43Logger.AvaloniaApp.Tests;
 public sealed class LiveTuningAllocationAndLimiterTests
 {
     [CarAvaloniaFact]
+    public async Task V11ShowsAllEightVeMapsAndReleasesRoomWhenVe8IsFreed()
+    {
+        var (window, shell) = await TuneScreen.OpenAsync();
+        try
+        {
+            shell.SelectedTab = ShellViewModel.LiveTuningTab;
+            var page = shell.LiveTuning;
+            var ecu = FakeOverlayEcu.V11(File.ReadAllBytes(TuneScreen.Car!));
+            await page.AttachLine(ecu);
+            Assert.True(page.HasVerifiedCatalogue, page.ReadOnlyReason);
+            Assert.Equal(151, page.Maps.Count);
+            Assert.StartsWith("143 supported maps + 7 settings groups", page.CatalogueText);
+            var ve = page.Maps.Where(row => row.Map.Group == "VE").ToArray();
+            Assert.Equal(8, ve.Length);
+            Assert.All(ve, row => Assert.True(row.CanLoad, row.Map.Key));
+            Assert.All(ve, row => Assert.Contains("VE", row.Categories));
+            page.MapSearch = "ip_map_ve_8";
+            Assert.Same(ve[7], Assert.Single(page.FilteredMaps));
+            page.MapSearch = "VE8";
+            page.Selected = Assert.Single(page.FilteredMaps);
+            Assert.NotNull(page.Editor);
+            await page.SendSelectedAsync();
+            Assert.Null(page.Problem);
+            Assert.Equal(OverlayState.On, ve[7].State);
+            Assert.Equal(512, page.MemoryUsed);
+            Assert.False(ve[0].CanLoad);
+            Assert.Contains("free VE8 first", ve[0].CapacityText);
+            window.Width = 1440;
+            window.Height = 960;
+            page.MapSearch = "ip_map_ve_";
+            page.Selected = ve[7];
+            Screens.Save(window, "live-v11-ve8");
+            Assert.True(page.Maps[3].CanLoad); // 192-byte VANOS in pool B
+            await page.SetOnAsync(ve[7], false);
+            await page.FreeAsync(ve[7]);
+            Assert.True(ve[0].CanLoad);
+            Assert.Equal(0, page.MemoryUsed);
+        }
+        finally { shell.LiveTuning.Dispose(); window.Close(); }
+    }
+
+    [CarAvaloniaFact]
     public async Task CatalogueSelectionShowsActualMemoryAndLoadsAnotherMapAfterRemoval()
     {
         Assert.True(TuneScreen.Available, "The pinned car and XDF are required for this acceptance test.");
@@ -71,9 +113,9 @@ public sealed class LiveTuningAllocationAndLimiterTests
                 var old = new FakeOverlayEcu(File.ReadAllBytes(TuneScreen.Car!)) { HeaderVersion = version, Minor = minor };
                 await page.AttachLine(old);
                 var label = minor == 0 ? $"{version}" : $"{version}.{minor}";
-                Assert.Equal($"Overlay V{label} not supported: flash the V10.4 bin.", page.CatalogueText);
+                Assert.Equal($"Overlay V{label} not supported: flash the V10.5 bin.", page.CatalogueText);
                 Assert.False(page.HasVerifiedCatalogue);
-                Assert.Contains($"overlay V{label}; this app works with V10.4 only", page.ReadOnlyReason);
+                Assert.Contains($"overlay V{label}; this app works with V10.4, V10.5 or V11 only", page.ReadOnlyReason);
                 Assert.False(Find.Named<ListBox>(window, "LiveTuningMaps").IsEffectivelyVisible);
                 Assert.DoesNotContain(old.Requests, p => p[0] == 0x6D);
             }

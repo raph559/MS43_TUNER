@@ -58,7 +58,7 @@ public static class FunFeatures
         ArgumentNullException.ThrowIfNull(bin);
         var present = new HashSet<string>();
         var current = HasCurrentOverlay(bin);
-        foreach (var map in groups ?? OverlayCatalogue.Maps.Where(m => m.ScalarGroup is not null).ToArray())
+        foreach (var map in groups ?? OverlayCatalogue.For(OverlayOf(bin)).Where(m => m.ScalarGroup is not null).ToArray())
         {
             if (KeyOf(map.Index) is not { } key) continue;
             if (key is Pops or Blip && !current) continue;
@@ -72,6 +72,6 @@ public static class FunFeatures
     public static OverlayHeader? OverlayOf(CalibrationDocument bin) =>
         OverlayHeader.Parse(bin.Image.Bytes.Slice(OverlayContract.HeaderAddress & 0x7FFFF, 16).ToArray());
 
-    /// <summary>Whether the bin carries the current overlay, V10.4.</summary>
+    /// <summary>Whether the bin carries an overlay this app speaks.</summary>
     public static bool HasCurrentOverlay(CalibrationDocument bin) => OverlayProtocol.IsCurrent(OverlayOf(bin));
 }

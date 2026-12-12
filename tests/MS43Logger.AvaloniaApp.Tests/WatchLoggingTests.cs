@@ -99,10 +99,13 @@ public sealed class WatchLoggingTests
     [AvaloniaFact] // the header ends DA C0
     public Task TheWatchLogsOnAV104Ecu() => PolledWithTheWatch(10, 4);
 
+    [AvaloniaFact]
+    public Task TheWatchLogsOnAV11Ecu() => PolledWithTheWatch(11, 0);
+
     [AvaloniaFact] // an overlay this app does not know may log differently: it gets the stock poll
     public async Task AnUnknownLaterOverlayIsPolledExactlyAsToday()
     {
-        var (live, port) = Live(Overlay(11, StockBytes));
+        var (live, port) = Live(Overlay(12, StockBytes));
         await live.ConnectAsync();
         await Until(() => live.SampleCount >= 3, "three samples");
         live.Disconnect();

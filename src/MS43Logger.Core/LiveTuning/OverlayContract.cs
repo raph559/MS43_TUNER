@@ -56,6 +56,11 @@ public sealed record OverlayScalarGroup(string Title, IReadOnlyList<OverlayScala
 public sealed record OverlayMap(int Index, string Key, string Group, int Address, int Bytes, bool RicherOnly,
     OverlayScalarGroup? ScalarGroup = null, int ElementBits = 8, bool Reserved = false)
 {
+    public string? ShortName { get; init; }
+
+    public string DisplayTitle(string? xdfTitle) =>
+        ShortName is { } name ? $"{name} · {xdfTitle ?? Key}" : ScalarGroup?.Title ?? xdfTitle ?? Key;
+
     /// <summary>The catalogue's flags: 2 for a settings group (a reserved one too), 4 for 16-bit cells.</summary>
     public int Flags => ScalarGroup is not null || Reserved ? 2 : ElementBits == 16 ? 4 : 0;
 }

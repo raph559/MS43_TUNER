@@ -5,8 +5,9 @@ namespace MS43Logger.Core.LiveTuning;
 /// <summary>Session framing, stamped mutations and eight-byte patches for the current overlay.</summary>
 public static class OverlayProtocol
 {
-    public const int Version = 10, Minor = 4;
-    public const string Label = "10.4";
+    // V10.5 remains the release label. V11.0 is the experimental VE layout.
+    public const int Version = 10, Minor = 4, NewestMinor = 5, VeVersion = 11;
+    public const string Label = "10.5", Labels = "V10.4, V10.5 or V11";
 
     public const int PatchBytes = 8;
     public const int MostWrite = 112;
@@ -66,12 +67,14 @@ public static class OverlayProtocol
         eightBytes.CopyTo(p.AsSpan(14)); Put(p, 22, OverlayContract.Crc32(p.AsSpan(2, 20))); return p;
     }
 
-    /// <summary>Whether a header is this overlay's: version 10, minor 4.</summary>
-    public static bool IsCurrent(OverlayHeader? header) => header is { Version: Version, Minor: Minor };
+    private static bool Supported(int version, int minor) =>
+        (version, minor) is (Version, >= Minor and <= NewestMinor) or (VeVersion, 0);
+
+    public static bool IsCurrent(OverlayHeader? header) => header is not null && Supported(header.Version, header.Minor);
 
     /// <summary>Whether a bin carries this overlay in its header at file 0x4B544.</summary>
     public static bool IsCurrent(ReadOnlySpan<byte> image) =>
-        OverlayHeader.VersionIn(image) == Version && OverlayHeader.MinorIn(image) == Minor;
+        Supported(OverlayHeader.VersionIn(image), OverlayHeader.MinorIn(image));
 
     private static uint Get(byte[] data, int at) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
     private static void Put(byte[] data, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(at), value);

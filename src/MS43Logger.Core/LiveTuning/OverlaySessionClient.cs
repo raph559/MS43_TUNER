@@ -3,15 +3,16 @@ using System.Security.Cryptography;
 namespace MS43Logger.Core.LiveTuning;
 
 /// <summary>The current overlay's live session: its status, its session-stamped commands, the active-map patches and the limiter.</summary>
-internal sealed class OverlaySessionClient(IDs2Line line)
+internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnlyList<OverlayMap> maps)
 {
+    public int Version { get; } = version;
     private uint _session, _revision;
-    private readonly byte[]?[] _copies = new byte[OverlayCatalogue.Maps.Count][];
+    private readonly byte[]?[] _copies = new byte[maps.Count][];
     private long? _lastPatchEnded;
 
     public OverlayStatus Status()
     {
-        var status = OverlayMemory.ReadStatus(line);
+        var status = OverlayMemory.ReadStatus(line, Version);
         if (status.Session == 0 && status.Tables.All(t => t.State == OverlayState.Free))
         {
             _session = 0; Array.Clear(_copies);
@@ -78,7 +79,7 @@ internal sealed class OverlaySessionClient(IDs2Line line)
                 try
                 {
                     var crc = OverlayContract.Crc32(next);
-                    if (Patch(OverlayProtocol.Patch(table, at, _session, _revision, next.AsSpan(at, 8), OverlayCatalogue.Maps),
+                    if (Patch(OverlayProtocol.Patch(table, at, _session, _revision, next.AsSpan(at, 8), maps),
                             status => status.Tables[table].State == OverlayState.On && status.Tables[table].ContentCrc32 == crc) is { } reason)
                     {
                         _copies[table] = null; return new(reason, null);
@@ -93,7 +94,7 @@ internal sealed class OverlaySessionClient(IDs2Line line)
         var offset = placement.Offset;
         if (Run(OverlayMemory.Load(table, placement)) is { } load) return new(load, null);
         // The firmware takes an inactive write to a settings group only as the whole group.
-        var wholeGroup = OverlayCatalogue.Maps[table].ScalarGroup is not null;
+        var wholeGroup = maps[table].ScalarGroup is not null;
         if (wholeGroup && Run(OverlayContract.Write(table, 0, desired)) is { } group) return new(group, null);
         for (var at = 0; !wholeGroup && at < desired.Length;)
         {

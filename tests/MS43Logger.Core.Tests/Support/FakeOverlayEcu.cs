@@ -5,9 +5,15 @@ namespace MS43Logger.Core.Tests;
 
 // Application-side test double for overlay V10.4. Compiled C167 behavior needs emulator tests.
 // HeaderVersion and Minor alter only the header for detection tests.
-internal sealed class FakeOverlayEcu(byte[] flash) : IDs2Line
+internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? catalogue = null) : IDs2Line
 {
-    private static IReadOnlyList<OverlayMap> Maps => OverlayV10.Maps;
+    private IReadOnlyList<OverlayMap> Maps => catalogue ?? OverlayV10.Maps;
+
+    public static FakeOverlayEcu V11(byte[] image)
+    {
+        OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
+        return new FakeOverlayEcu(image, OverlayCatalogue.MapsV11) { HeaderVersion = 11, Minor = 0 };
+    }
 
     /// <summary>A 512 KiB bin with the first five maps filled in (AFR cells 128.., the others 20..), as the overlay's flash.</summary>
     public static byte[] Image(int seed = 0)
@@ -38,7 +44,7 @@ internal sealed class FakeOverlayEcu(byte[] flash) : IDs2Line
     /// <summary>False: the header reads as the bin's own bytes, as on an ECU without the overlay.</summary>
     public bool HasOverlay { get; set; } = true;
     public int? ScalarFlagsOverride { get; set; }
-    public OverlayEntry[] Entries { get; } = OverlayV10.Maps.Select(_ => new OverlayEntry(OverlayState.Free, 0, 0)).ToArray();
+    public OverlayEntry[] Entries { get; } = (catalogue ?? OverlayV10.Maps).Select(_ => new OverlayEntry(OverlayState.Free, 0, 0)).ToArray();
     public byte[] Copies { get; } = new byte[932];
     public LimiterSettings Limiter { get; private set; } = new(flash.AsSpan(0x75D47, 6).ToArray(), flash[0x70BFF], flash[0x7131E] != 0, false);
     public List<byte[]> Requests { get; } = new();
@@ -78,7 +84,7 @@ internal sealed class FakeOverlayEcu(byte[] flash) : IDs2Line
     public int DropWrites { get; set; }
 
     /// <summary>The status the ECU would give now, without sending anything.</summary>
-    public OverlayStatus Peek() => OverlayMemory.ParseStatus(StatusFrame(), OverflowPool());
+    public OverlayStatus Peek() => OverlayMemory.ParseStatus(StatusFrame(), OverflowPool(), HeaderVersion);
 
     /// <summary>The engine stalls with the key on: not running, and the overlay switches everything off.</summary>
     public void Stall() { Running = false; AutomaticDisable(); }

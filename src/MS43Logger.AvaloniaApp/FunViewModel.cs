@@ -101,7 +101,8 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         ? EditedMaps.FirstOrDefault(m => m.Index == index)?.ScalarGroup?.Note : null;
 
     // The current overlay's definitions; a bin without it has only LC, NLS, RAL and the hardcut (FunFeatures.Offline).
-    private static IReadOnlyList<OverlayMap> BinMaps => OverlayCatalogue.Maps;
+    /// <summary>The open bin's catalogue: V10.5 keeps the Fun settings in the calibration, V10.4 in the program area.</summary>
+    private IReadOnlyList<OverlayMap> BinMaps => _tune.Document is { } open ? OverlayCatalogue.For(FunFeatures.OverlayOf(open)) : OverlayCatalogue.Maps;
 
     /// <summary>The catalogue of what is edited: the ECU's verified one when connected, else the open bin's.</summary>
     private IEnumerable<OverlayMap> EditedMaps => Mode == FunMode.Live ? LiveTuning.Maps.Select(m => m.Map) : BinMaps;
@@ -185,7 +186,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
             {
                 null => $"This bin has no live overlay; the {what} {need} V{OverlayProtocol.Label}. Open the V{OverlayProtocol.Label} bin to set {them}.",
                 { } other when !OverlayProtocol.IsCurrent(other) =>
-                    $"This bin has overlay V{other.Label}; the app works with V{OverlayProtocol.Label} only. Open the V{OverlayProtocol.Label} bin to set the {what}.",
+                    $"This bin has overlay V{other.Label}; the app works with {OverlayProtocol.Labels} only. Open the V{OverlayProtocol.Label} bin to set the {what}.",
                 _ => $"The {what} settings could not be read from this bin.",
             };
         }

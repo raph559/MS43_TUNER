@@ -42,8 +42,24 @@ public sealed class CurrentOverlayTests
 
     public static TheoryData<int, int> OlderOverlays => new()
     {
-        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 0 }, { 10, 5 },
+        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 1 }, { 12, 0 }, { 10, 6 },
     };
+
+    /// <summary>
+    /// V10.5 is spoken, with its own layout: the Fun groups in the calibration. A header saying 10.5 over V10.4's
+    /// directory (the groups at 0x4FF80) is not understood, and nothing is sent.
+    /// </summary>
+    [Fact]
+    public void V105IsTakenOnlyWithItsOwnLayout()
+    {
+        var ecu = Ecu(); ecu.Minor = 5;
+        var detection = new OverlayClient(ecu).Detect();
+        Assert.Equal("not understood", detection.Problem);
+        Assert.DoesNotContain(ecu.Requests, p => p[0] == 0x6D);
+        Assert.Equal(0x71350, OverlayCatalogue.MapsV105.Single(m => m.Index == OverlaySettings.Pops).Address);
+        Assert.Equal(0x71370, OverlayCatalogue.MapsV105.Single(m => m.Index == OverlaySettings.BlipRatios).Address);
+        Assert.Equal(OverlayCatalogue.Maps.Where(m => m.Index < OverlaySettings.Pops), OverlayCatalogue.MapsV105.Where(m => m.Index < OverlaySettings.Pops));
+    }
 
     [Theory, MemberData(nameof(OlderOverlays))]
     public void EveryOtherVersionIsRefusedAndSentNothing(int version, int minor)
@@ -51,7 +67,7 @@ public sealed class CurrentOverlayTests
         var ecu = Ecu(); ecu.HeaderVersion = version; ecu.Minor = minor;
         var client = new OverlayClient(ecu); var detection = client.Detect();
         Assert.Contains($"overlay V{(minor == 0 ? version.ToString() : $"{version}.{minor}")}", detection.Problem);
-        Assert.Contains("V10.4 only", detection.Problem);
+        Assert.Contains("V10.4, V10.5 or V11 only", detection.Problem);
         Assert.Empty(detection.Flash);
         Assert.Null(detection.Catalogue);
         Assert.Throws<InvalidOperationException>(() => client.Status());
@@ -59,15 +75,64 @@ public sealed class CurrentOverlayTests
     }
 
     [Fact]
-    public void ABinCarriesTheCurrentOverlayOnlyAtV104()
+    public void V11RequiresItsOwnCatalogueAndConsistentLiveStatus()
+    {
+        var impostor = Ecu();
+        impostor.HeaderVersion = 11;
+        impostor.Minor = 0;
+        Assert.Equal("not understood", new OverlayClient(impostor).Detect().Problem);
+        Assert.All(impostor.Requests, packet => Assert.Equal(0x06, packet[0]));
+
+        var ecu = FakeOverlayEcu.V11(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        Assert.Null(detection.Problem);
+        Assert.Equal(OverlayCatalogue.MapsV105, detection.Catalogue!.Take(143));
+        Assert.Equal(151, detection.Flash.Count);
+        var status = client.Status();
+        Assert.Equal(11, status.Version);
+        Assert.Equal(151, status.Tables.Count);
+        var ve = detection.Flash[150];
+        Assert.Throws<ArgumentException>(() => client.Send(150, ve, ve, status with { Version = 10 }));
+        ecu.HeaderVersion = 10;
+        Assert.Throws<InvalidDataException>(() => client.Status());
+        Assert.All(ecu.Requests, packet => Assert.True(packet[0] == 0x06 || packet.SequenceEqual(OverlayContract.Status())));
+    }
+
+    [Fact]
+    public void V11PlacementAccountsForBothPoolsAndChoosesTheRightMapToFree()
+    {
+        var ecu = FakeOverlayEcu.V11(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        foreach (var id in new[] { 150, 3 })
+        {
+            var bytes = detection.Flash[id];
+            Assert.Equal(new SendResult(null, null), client.Send(id, bytes, bytes, client.Status()));
+        }
+        var status = client.Status();
+        Assert.Equal(192, status.FreeBytes);
+        Assert.Equal(156, OverlayMemory.LargestBlock(status));
+        Assert.Null(OverlayMemory.Place(143, status));
+        Assert.Null(OverlayMemory.Place(0, status));
+        Assert.Equal(150, OverlayMemory.FreeFirst(143, status));
+        Assert.Equal(0, status.Tables[150].Offset);
+        Assert.Equal(704, status.Tables[3].Offset);
+    }
+
+    [Fact]
+    public void ABinCarriesTheCurrentOverlayAtTheSupportedVersions()
     {
         var image = FakeOverlayEcu.CurrentImage();
         Assert.False(OverlayV10.IsCurrent(image));                               // no header yet
         "LTOV"u8.CopyTo(image.AsSpan(0x4B544)); image[0x4B548] = 10; image[0x4B549] = 4;
         Assert.True(OverlayV10.IsCurrent(image));
+        image[0x4B549] = 5; Assert.True(OverlayProtocol.IsCurrent(image));
         image[0x4B549] = 3; Assert.False(OverlayV10.IsCurrent(image));          // V10.3
         image[0x4B549] = 2; Assert.False(OverlayV10.IsCurrent(image));
         image[0x4B548] = 9; image[0x4B549] = 0; Assert.False(OverlayV10.IsCurrent(image));
+        image[0x4B548] = 11; Assert.True(OverlayProtocol.IsCurrent(image));
+        image[0x4B549] = 1; Assert.False(OverlayProtocol.IsCurrent(image));
     }
 
     [Fact]

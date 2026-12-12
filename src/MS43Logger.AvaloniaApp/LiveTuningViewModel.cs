@@ -624,7 +624,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         foreach (var row in Maps)
         {
             var index = row.Map.Index;
-            row.Title = row.Map.ScalarGroup?.Title ?? TableFor(row.Map)?.Title ?? row.Map.Key;
+            row.Title = row.Map.DisplayTitle(TableFor(row.Map)?.Title);
             row.State = status?.Tables[index].State;
             row.Intent = session?.Intent(index) ?? MapIntent.None;
             row.HasUnsent = _page is not null && _pageFlash is { } flash && !PageCopy(row.Map).AsSpan()
@@ -637,7 +637,9 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
                 && OverlayMemory.Place(index, status)?.DirectorySlot >= OverlayMemory.BaseSlots
                     ? OverlayMemory.TrackingBytes(status) == 0 ? $" + {8 + OverlayMemory.LookupBytes} tracking" : " + 8 tracking" : string.Empty;
             row.CapacityText = $"{row.Map.Bytes} bytes{tracking}" + (!HasDefinition(row.Map) ? " · XDF definition missing"
-                : status is null ? string.Empty : row.State != OverlayState.Free ? " · allocated" : fits ? " · fits" : " · no room");
+                : status is null ? string.Empty : row.State != OverlayState.Free ? " · allocated" : fits ? " · fits"
+                : row.Map.Group == "VE" && OverlayMemory.LoadedVe(status) is { } other ? $" · free {other.ShortName} first"
+                : " · no room");
         }
         MemoryCapacity = OverlayMemory.Budget;
         MemoryUsed = status is null ? 0 : MemoryCapacity - status.FreeBytes;
@@ -803,7 +805,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         var catalog = _tune.Document is { } bin ? new XdfCatalog(bin.Xdf) : null;
         foreach (var row in Maps)
         {
-            var title = row.Map.ScalarGroup?.Title ?? TableFor(row.Map)?.Title ?? row.Map.Key;
+            var title = row.Map.DisplayTitle(TableFor(row.Map)?.Title);
             var categories = new List<string>();
             var units = new List<string>();
             string description;
@@ -821,7 +823,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             }
             else if (TableFor(row.Map) is { } table)
             {
-                if (catalog is not null) categories.AddRange(catalog.CategoriesOf(table));
+                if (row.Map.Group == "VE") categories.Add(row.Map.Group);
+                else if (catalog is not null) categories.AddRange(catalog.CategoriesOf(table));
                 units.AddRange(new[] { table.Z.Units, table.X.Units, table.Y.Units });
                 description = table.Description;
                 shape = $"{table.Z.Data.Rows} × {table.Z.Data.Cols} · {shape}";

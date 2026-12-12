@@ -10,7 +10,7 @@ public sealed record OverlayHeader(int Version, int CodeStart, int CodeEnd, int 
     /// <summary>The name the app shows: "10.4" for version 10, minor 4; "9" for a version without a minor.</summary>
     public string Label => Minor == 0 ? Version.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{Version}.{Minor}";
 
-    /// <summary>Reads the signature and version; detection refuses any version but V10.4.</summary>
+    /// <summary>Reads the signature and version before detection verifies the catalogue.</summary>
     public static OverlayHeader? Parse(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < 16 || bytes[0] != 'L' || bytes[1] != 'T' || bytes[2] != 'O' || bytes[3] != 'V')
