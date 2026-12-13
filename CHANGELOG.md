@@ -6,18 +6,19 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+## [0.3.0-beta.1] - 2026-12-13
+
 ### Added
 
 - V10.5 calibration settings and V11 live tuning with all eight 16-bit VE tables. The VE group follows
   the connected catalogue and the app identifies the loaded VE table when RAM is full.
 - An [Android preview](src/MS43Logger.Android/README.md) with a configurable dashboard, logging, live
-  editing, fault codes, performance tests, calibration writes and recovery. The XDF is supplied locally.
-
+  editing, fault codes, performance tests, calibration writes and recovery. The XDF is supplied locally. This preview is available as source only.
 - Settings now includes an optional [Ko-fi link](https://ko-fi.com/raph559) to support MS43 Tuner.
 
 ### Changed
 
-- Removed unused code for overlays V3 through V9. Live tuning still requires V10.4.
+- Removed unused code for overlays V3 through V9. Live tuning supports V10.4, V10.5 and V11.
 
 ## [0.2.0] - 2026-11-09
 
@@ -121,6 +122,7 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 - The Definition and Port pickers in the header open again: only the header's background drags the window.
 - Clicking a row in the Tune rail or the Compare list no longer moves the list: the clicked row stays where it was while Recent grows or the list is rebuilt.
 
-[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.3.0-beta.1...HEAD
+[0.3.0-beta.1]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...v0.3.0-beta.1
 [0.2.0]: https://github.com/raph559/MS43_TUNER/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/raph559/MS43_TUNER/releases/tag/v0.1.0
