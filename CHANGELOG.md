@@ -8,7 +8,7 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [0.3.0] - 2026-12-13
 
-This release carries forward the [0.3.0-beta.1] features unchanged. V11 live tuning remains experimental.
+V11 live tuning remains experimental.
 
 ### Added
 
@@ -20,6 +20,7 @@ This release carries forward the [0.3.0-beta.1] features unchanged. V11 live tun
 
 ### Changed
 
+- The Windows desktop executable is now named `MS43Tuner.exe`.
 - Removed unused code for overlays V3 through V9. Live tuning supports V10.4, V10.5 and V11.
 
 ## [0.2.0] - 2026-11-09
@@ -126,6 +127,5 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 
 [Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...v0.3.0
-[0.3.0-beta.1]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...v0.3.0-beta.1
 [0.2.0]: https://github.com/raph559/MS43_TUNER/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/raph559/MS43_TUNER/releases/tag/v0.1.0

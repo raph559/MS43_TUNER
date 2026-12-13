@@ -15,7 +15,7 @@ public partial class App : Application
         AvaloniaXamlLoader.Load(this);
     }
 
-    private static readonly Uri MotionSource = new("avares://MS43Logger.AvaloniaApp/Theme/Motion.axaml");
+    private static readonly Uri MotionSource = new("avares://MS43Tuner/Theme/Motion.axaml");
 
     /// <summary>True while the motion layer (Theme/Motion.axaml) is loaded.</summary>
     public static bool MotionIsOn => Current?.Styles.OfType<StyleInclude>().Any(IsMotion) == true;

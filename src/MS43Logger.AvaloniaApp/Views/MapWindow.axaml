@@ -5,7 +5,7 @@
         x:Class="MS43Logger.AvaloniaApp.Views.MapWindow"
         x:DataType="local:MapWindowViewModel"
         Title="{Binding Title}"
-        Icon="avares://MS43Logger.AvaloniaApp/Assets/ms43-tuner.ico"
+        Icon="avares://MS43Tuner/Assets/ms43-tuner.ico"
         MinWidth="520" MinHeight="360"
         Background="{DynamicResource PaneBrush}"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="-1">

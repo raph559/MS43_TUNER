@@ -11,7 +11,7 @@
         x:Class="MS43Logger.AvaloniaApp.MainWindow"
         x:DataType="local:ShellViewModel"
         Title="MS43 Tuner"
-        Icon="avares://MS43Logger.AvaloniaApp/Assets/ms43-tuner.ico"
+        Icon="avares://MS43Tuner/Assets/ms43-tuner.ico"
         Width="1440" Height="900"
         MinWidth="1024" MinHeight="680"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="-1">

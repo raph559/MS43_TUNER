@@ -162,7 +162,7 @@ For VE1 through VE8, pair [MS43 Tuner v0.3.0](https://github.com/raph559/MS43_TU
 with [overlay V11](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v11.0).
 The older v0.2.0 desktop release supports V10.4 only.
 
-Download the Windows packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page. Each release has two zips for win-x64: `MS43Tuner-<version>-win-x64.zip` with the desktop app and `MS43Tuner-CLI-<version>-win-x64.zip` with the command-line tool. Both are self-contained single-file builds, so you do not need to install .NET: unzip and run `MS43Logger.AvaloniaApp.exe`. The builds are not code-signed, so Windows SmartScreen may ask before the first start.
+Download the Windows packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page. Each release has two zips for win-x64: `MS43Tuner-<version>-win-x64.zip` with the desktop app and `MS43Tuner-CLI-<version>-win-x64.zip` with the command-line tool. Both are self-contained single-file builds, so you do not need to install .NET: unzip and run `MS43Tuner.exe`. The builds are not code-signed, so Windows SmartScreen may ask before the first start.
 
 Or build it from source:
 

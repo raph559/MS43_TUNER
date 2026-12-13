@@ -9,6 +9,12 @@ public sealed class AppIconTests
     private const string Icon = "src/MS43Logger.AvaloniaApp/Assets/ms43-tuner.ico";
 
     [Fact]
+    public void DesktopAssemblyUsesTheDownloadName()
+    {
+        Assert.Equal("MS43Tuner", typeof(MainWindow).Assembly.GetName().Name);
+    }
+
+    [Fact]
     public void TheExeCarriesTheIcon()
     {
         var project = XDocument.Load(Path.Combine(SourceText.RepoRoot, "src/MS43Logger.AvaloniaApp/MS43Logger.AvaloniaApp.csproj"));
