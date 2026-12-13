@@ -27,6 +27,13 @@ Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin f
 > [!WARNING]
 > MS43 Tuner never writes ECU flash. It saves edited bin files on your PC, and you flash them yourself with MS4X Flasher, which also corrects the checksum. Live tuning changes the ECU's RAM only, through the overlay, and a power cycle brings back the flashed values. Wheel power is an estimate, not a dyno figure. Use the Fun features and run performance tests only on a closed road or a track.
 
+## Android preview
+
+The [Android project](src/MS43Logger.Android/README.md) shares the desktop catalogue, file formats
+and live tuning code. It targets Android 10 or later on ARM64 with USB host support, a compatible
+USB serial cable and a landscape display. The first launch asks for your MS43X001 XDF.
+Phone layouts and USB behaviour still need testing on more devices. The Windows steps below apply to the desktop build.
+
 ## What it does
 
 The window has six tabs: Live, Tune, Live tuning, Fun, Compare and Performance. Live tuning needs the overlay; Fun edits the open bin without it, and the ECU live with it. There are Night and Day themes (or follow Windows), and animations follow the Windows animation setting.
@@ -69,6 +76,13 @@ Open a bin with its TunerPro XDF and edit it, as a grid (the picture at the top 
 - Saves the bin, keeping a `.bak` copy of the file as it was before the first save and adding your changes to an edit log next to it, in TunerPro format. Both are on by default and can be turned off in Settings.
 
 ### Live tuning
+
+The app detects the overlay on connection. V10.4 keeps the original settings layout. V10.5 moves the
+five Fun groups into calibration. V11 adds **VE1 through VE8**, each a 16 by 16 table of 16-bit cells.
+They appear in the VE group on V11 only. The catalogue has 151 entries, of which only a subset fits
+in RAM at once. One VE table takes 512 of 896 bytes. Switch it off and free it before loading another.
+If other maps occupy the space, the app shows what needs to be freed.
+
 
 Change maps while the engine runs, with no reflash. This needs an MS43X001 bin with the live-tuning overlay (see [The live-tuning overlay](#the-live-tuning-overlay)); on any other bin the tab says so and does nothing.
 
@@ -283,7 +297,7 @@ Bins are never committed. Keep your own bins and XDF out of issues and pull requ
 
 The overlay has its own repository, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM), with its full history, under GPL-3.0 like MS43X001, which it modifies. Its build takes your own MS43X001 bin and adds only the overlay's code; no bin is published. MS43X001 itself is by the MS4X project and is built on Siemens's MS430069 software.
 
-It has been tested in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR), which runs the real firmware, on scripted drives (starts, idle, full load, overrun, blips), and in one car. It has not been validated more widely. Keep your original bin, and flash the overlay bin only if you can flash back.
+V11 VE support has been tested in the emulator. Vehicle validation of V11 is pending. The earlier overlay has been tested in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR), which runs the real firmware, on scripted drives (starts, idle, full load, overrun, blips), and in one car. It has not been validated more widely. Keep your original bin, and flash the overlay bin only if you can flash back.
 
 Sources for the logger:
 

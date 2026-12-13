@@ -15,7 +15,7 @@ jobs:
   release:
     name: Publish and release (win-x64)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Check out
@@ -46,6 +46,42 @@ jobs:
           Compress-Archive -Path "$publish/desktop/*" -DestinationPath "artifacts/MS43Tuner-$env:TAG-win-x64.zip"
           Compress-Archive -Path "$publish/cli/*" -DestinationPath "artifacts/MS43Tuner-CLI-$env:TAG-win-x64.zip"
 
+      - name: Build Android when enabled
+        if: vars.RELEASE_ANDROID == 'true'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet workload install android
+          dotnet build src/MS43Logger.Android/MS43Logger.Android.csproj -c Release -p:DebugType=none "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME_17_X64"
+
+      - name: Sign and verify Android package
+        if: vars.RELEASE_ANDROID == 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($key in 'ANDROID_KEYSTORE_BASE64','ANDROID_STORE_PASSWORD','ANDROID_KEY_ALIAS','ANDROID_KEY_PASSWORD') {
+            if (-not [Environment]::GetEnvironmentVariable($key)) { throw "Missing $key" }
+          }
+          $keyFile = Join-Path $env:RUNNER_TEMP 'android-release.jks'
+          $tools = Get-ChildItem "$env:ANDROID_HOME/build-tools" -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          $signer = Join-Path $tools.FullName 'apksigner.bat'
+          $unsigned = 'src/MS43Logger.Android/bin/Release/net10.0-android/android-arm64/com.ms43tuner.headunit.apk'
+          $apk = "artifacts/MS43Tuner-$env:TAG-android-arm64.apk"
+          try {
+            [IO.File]::WriteAllBytes($keyFile, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
+            & $signer sign --ks $keyFile --ks-key-alias $env:ANDROID_KEY_ALIAS --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out $apk $unsigned
+            & $signer verify --verbose $apk
+          } finally {
+            Remove-Item -LiteralPath $keyFile -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -55,6 +91,7 @@ jobs:
           files: |
             artifacts/MS43Tuner-${{ github.ref_name }}-win-x64.zip
             artifacts/MS43Tuner-CLI-${{ github.ref_name }}-win-x64.zip
+            ${{ vars.RELEASE_ANDROID == 'true' && format('artifacts/MS43Tuner-{0}-android-arm64.apk', github.ref_name) || '' }}
           fail_on_unmatched_files: true
 
   # Releases created with GITHUB_TOKEN do not trigger the release event.

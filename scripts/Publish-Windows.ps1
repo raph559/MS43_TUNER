@@ -14,6 +14,7 @@ dotnet publish (Join-Path $repoRoot "src\MS43Logger.AvaloniaApp\MS43Logger.Avalo
     -c $Configuration `
     -r $Runtime `
     --self-contained true `
+    /p:DebugType=none `
     /p:PublishSingleFile=true `
     /p:IncludeNativeLibrariesForSelfExtract=true `
     /p:EnableCompressionInSingleFile=true `
@@ -24,6 +25,7 @@ dotnet publish (Join-Path $repoRoot "src\MS43Logger.Cli\MS43Logger.Cli.csproj") 
     -c $Configuration `
     -r $Runtime `
     --self-contained true `
+    /p:DebugType=none `
     /p:PublishSingleFile=true `
     /p:PublishDir="$cliOut\"
 
