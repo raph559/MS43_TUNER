@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's dialog surface at Night: Pane with the button edge, set on the window itself so a head unit's own dialog look does not show through. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp" android:insetTop="16dp" android:insetRight="16dp" android:insetBottom="16dp">
+  <shape android:shape="rectangle">
+    <corners android:radius="14dp" />
+    <solid android:color="#0A0B0D" />
+    <stroke android:width="1dp" android:color="#30363D" />
+  </shape>
+</inset>

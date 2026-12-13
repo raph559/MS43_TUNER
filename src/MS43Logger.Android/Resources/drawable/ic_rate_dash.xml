@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status bar icon while the link reconnects. Written by tools/make_rate_icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M2.00,10.80h9.00v2.40h-9.00zM13.00,10.80h9.00v2.40h-9.00z" />
+</vector>

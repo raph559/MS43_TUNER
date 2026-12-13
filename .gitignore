@@ -18,6 +18,13 @@ testdata/local/
 definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf
 *.xdf
 
+# Android builds and local signing material
+*.apk
+*.aab
+*.jks
+*.keystore
+*.pfx
+
 # Local work notes and tool settings (never committed)
 .superpowers/
 .claude/

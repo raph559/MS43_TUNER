@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Night and Day themes of docs/design-system.md: Pane window, Frame system bars, Ink1 as the control accent (no blue, no teal). -->
+<resources>
+  <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/pane</item>
+    <item name="android:statusBarColor">@color/frame</item>
+    <item name="android:navigationBarColor">@color/frame</item>
+    <item name="android:colorAccent">@color/ink1</item>
+    <item name="android:colorControlNormal">@color/edge</item>
+    <item name="android:colorControlActivated">@color/ink1</item>
+    <item name="android:colorControlHighlight">#24F3F5F7</item>
+    <item name="android:textColorPrimary">@color/ink1</item>
+    <item name="android:textColorSecondary">@color/ink2</item>
+    <item name="android:textColorHint">@color/ink3</item>
+    <item name="android:colorBackgroundFloating">@color/fill</item>
+    <item name="android:alertDialogTheme">@style/AppDialog</item>
+  </style>
+
+  <!-- Night popups: Fill surface, Ink1 actions. -->
+  <style name="AppDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">@color/ink1</item>
+    <item name="android:colorBackground">@color/fill</item>
+    <item name="android:textColorPrimary">@color/ink1</item>
+    <item name="android:textColorSecondary">@color/ink2</item>
+    <item name="android:buttonBarButtonStyle">@style/AppDialogButton</item>
+    <item name="android:windowBackground">@drawable/dialog_night</item>
+    <item name="android:backgroundDimAmount">0.6</item>
+  </style>
+
+  <style name="AppDialogButton" parent="@android:style/Widget.Material.Button.Borderless">
+    <item name="android:textAllCaps">false</item>
+    <item name="android:textSize">16sp</item>
+    <item name="android:textColor">@color/ink1</item>
+    <item name="android:minHeight">52dp</item>
+  </style>
+
+  <!-- Day: the same layout on the light tokens. -->
+  <style name="AppThemeDay" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/day_pane</item>
+    <item name="android:statusBarColor">@color/day_frame</item>
+    <item name="android:navigationBarColor">@color/day_frame</item>
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowLightNavigationBar">true</item>
+    <item name="android:colorAccent">@color/day_ink1</item>
+    <item name="android:colorControlNormal">@color/day_edge</item>
+    <item name="android:colorControlActivated">@color/day_ink1</item>
+    <item name="android:colorControlHighlight">#1F121826</item>
+    <item name="android:textColorPrimary">@color/day_ink1</item>
+    <item name="android:textColorSecondary">@color/day_ink2</item>
+    <item name="android:textColorHint">@color/day_ink3</item>
+    <item name="android:colorBackgroundFloating">@color/day_pane</item>
+    <item name="android:alertDialogTheme">@style/AppDialogDay</item>
+  </style>
+
+  <style name="AppDialogDay" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">@color/day_ink1</item>
+    <item name="android:colorBackground">@color/day_pane</item>
+    <item name="android:textColorPrimary">@color/day_ink1</item>
+    <item name="android:textColorSecondary">@color/day_ink2</item>
+    <item name="android:buttonBarButtonStyle">@style/AppDialogButtonDay</item>
+    <item name="android:windowBackground">@drawable/dialog_day</item>
+    <item name="android:backgroundDimAmount">0.4</item>
+  </style>
+
+  <style name="AppDialogButtonDay" parent="@android:style/Widget.Material.Light.Button.Borderless">
+    <item name="android:textAllCaps">false</item>
+    <item name="android:textSize">16sp</item>
+    <item name="android:textColor">@color/day_ink1</item>
+    <item name="android:minHeight">52dp</item>
+  </style>
+
+  <color name="day_frame">#F2F4F7</color>
+  <color name="day_pane">#FFFFFF</color>
+  <color name="day_edge">#727C8C</color>
+  <color name="day_ink1">#121826</color>
+  <color name="day_ink2">#3D4656</color>
+  <color name="day_ink3">#5B6576</color>
+  <color name="frame">#101215</color>
+  <color name="pane">#0A0B0D</color>
+  <color name="fill">#1F2328</color>
+  <color name="edge">#6E7681</color>
+  <color name="ink1">#F3F5F7</color>
+  <color name="ink2">#AEB4BD</color>
+  <color name="ink3">#858C97</color>
+</resources>

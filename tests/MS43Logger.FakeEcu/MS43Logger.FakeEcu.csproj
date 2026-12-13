@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A simulated V10.4 ECU on 127.0.0.1:4343 for the head-unit app's emulator build. Test tool; not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\MS43Logger.Core.Tests\Support\FakeOverlayEcu.cs" Link="Support\FakeOverlayEcu.cs" />
+    <Compile Include="..\MS43Logger.Core.Tests\Support\OverlayV104Settings.cs" Link="Support\OverlayV104Settings.cs" />
+    <Compile Include="..\MS43Logger.Mobile.Tests\Support\PayloadMaker.cs" Link="Support\PayloadMaker.cs" />
+    <Compile Include="..\MS43Logger.Mobile.Tests\Support\FaultImage.cs" Link="Support\FaultImage.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MS43Logger.Core\MS43Logger.Core.csproj" />
+    <ProjectReference Include="..\..\src\MS43Logger.Mobile\MS43Logger.Mobile.csproj" />
+  </ItemGroup>
+
+</Project>

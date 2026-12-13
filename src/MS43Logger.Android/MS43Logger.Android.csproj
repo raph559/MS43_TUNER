@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Built separately from MS43Logger.sln because this project requires the Android workload. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MS43Logger.Android</RootNamespace>
+    <ApplicationId>com.ms43tuner.headunit</ApplicationId>
+    <ApplicationTitle>MS43 Tuner</ApplicationTitle>
+    <ApplicationVersion>22</ApplicationVersion>
+    <ApplicationDisplayVersion>0.8.0</ApplicationDisplayVersion>
+    <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- The app's own assemblies are not trim-annotated: keep them whole. -->
+    <TrimMode>partial</TrimMode>
+    <!-- Compiled ahead of time, all of it: the head unit's CPU is slow, and nothing is left to compile at start-up. -->
+    <RunAOTCompilation>true</RunAOTCompilation>
+    <!-- The saved runs and the settings are JSON read by reflection, as on the PC. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+  </PropertyGroup>
+
+  <!-- The emulator build can reach the PC's simulated ECU (EmulatorPort.cs); the car's arm64 build cannot. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'android-x64'">
+    <DefineConstants>$(DefineConstants);EMULATOR</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MS43Logger.Mobile\MS43Logger.Mobile.csproj" />
+  </ItemGroup>
+
+</Project>

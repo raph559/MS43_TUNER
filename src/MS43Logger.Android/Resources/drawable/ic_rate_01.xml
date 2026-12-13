@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status bar icon for 1 samples a second. Written by tools/make_rate_icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFFFF" android:pathData="M14.10,3.00h2.40v10.20h-2.40zM14.10,10.80h2.40v10.20h-2.40z" />
+</vector>

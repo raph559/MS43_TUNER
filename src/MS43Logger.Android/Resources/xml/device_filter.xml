@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB serial chips found in K+DCAN cables: the app opens when one is plugged in. IDs are decimal. -->
+<resources>
+  <!-- FTDI FT232R, FT2232, FT4232, FT232H, FT-X -->
+  <usb-device vendor-id="1027" product-id="24577" />
+  <usb-device vendor-id="1027" product-id="24592" />
+  <usb-device vendor-id="1027" product-id="24593" />
+  <usb-device vendor-id="1027" product-id="24596" />
+  <usb-device vendor-id="1027" product-id="24597" />
+  <!-- WCH CH340, CH341 -->
+  <usb-device vendor-id="6790" product-id="29987" />
+  <usb-device vendor-id="6790" product-id="21795" />
+  <usb-device vendor-id="6790" product-id="29986" />
+  <!-- Silicon Labs CP210x -->
+  <usb-device vendor-id="4292" product-id="60000" />
+  <usb-device vendor-id="4292" product-id="60016" />
+  <usb-device vendor-id="4292" product-id="60017" />
+  <!-- Prolific PL2303 -->
+  <usb-device vendor-id="1659" product-id="8963" />
+  <usb-device vendor-id="1659" product-id="9123" />
+  <usb-device vendor-id="1659" product-id="9155" />
+  <usb-device vendor-id="1659" product-id="9171" />
+</resources>

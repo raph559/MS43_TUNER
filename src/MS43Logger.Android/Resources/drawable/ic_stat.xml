@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app mark as a status-bar glyph: the dial's arc and needle only, drawn in one ink. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="48" android:viewportHeight="48">
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:pathData="M12.7,35.3a16,16 0 1,1 22.6,0" />
+  <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:pathData="M24,24L33,15" />
+</vector>
