@@ -29,7 +29,7 @@ Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin f
 
 ## Android preview
 
-Android is available as source only in this beta. The Android project includes experimental
+Android is available as source only in this release. The Android project includes experimental
 calibration writing and recovery. These operations can leave an ECU unable to start if interrupted.
 
 The [Android project](src/MS43Logger.Android/README.md) shares the desktop catalogue, file formats
@@ -158,8 +158,8 @@ MS43 Tuner is developed in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULA
 
 ## Install
 
-For VE1 through VE8, pair [MS43 Tuner v0.3.0-beta.1](https://github.com/raph559/MS43_TUNER/releases/tag/v0.3.0-beta.1)
-with [overlay V11](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v11.0.0-beta.1).
+For VE1 through VE8, pair [MS43 Tuner v0.3.0](https://github.com/raph559/MS43_TUNER/releases/tag/v0.3.0)
+with [overlay V11](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v11.0).
 The older v0.2.0 desktop release supports V10.4 only.
 
 Download the Windows packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page. Each release has two zips for win-x64: `MS43Tuner-<version>-win-x64.zip` with the desktop app and `MS43Tuner-CLI-<version>-win-x64.zip` with the command-line tool. Both are self-contained single-file builds, so you do not need to install .NET: unzip and run `MS43Logger.AvaloniaApp.exe`. The builds are not code-signed, so Windows SmartScreen may ask before the first start.
