@@ -14,9 +14,9 @@ testdata/local/
 *.bin
 *.bak
 
-# MS4X map definitions: no stated licence, kept local (never committed)
-definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf
+# Stock MS4X map definitions have no stated licence and stay local; the MS43X001 XDF is GPL-3.0
 *.xdf
+!definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf
 
 # Android builds and local signing material
 *.apk

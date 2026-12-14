@@ -22,10 +22,11 @@ It does not cover the third-party parts listed below.
 
 ### MS4x Dev Team logging definitions
 
-These four TunerPro ADX logging definitions are by the **MS4x Dev Team** (each file names them as its author). They are bundled in this repository and embedded in `MS43Logger.Core` when it is built, so they are also inside the published app and CLI. They have not been changed here since they were added.
+These MS4x Dev Team definitions are bundled in this repository and shipped with the builds (embedded in `MS43Logger.Core` for the `.adx` files, embedded in `MS43Logger.Mobile` / Android and placed beside the Windows desktop and CLI executables for the `.xdf`). They have not been changed here since they were added.
 
 | File | What it is | License |
 |---|---|---|
+| `definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf` | MS43X001 calibration map definition, v1.0.0 (`SHA-256` `d4311e9dff6258887370880db8ffebc517fb0f24614d32cd940ab35ed12e302e`) | GPL-3.0, as published in the MS4X project's [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware) repository (`MS43X001/definitions/`) |
 | `definitions/Siemens_MS43_MS43X001_Logging.adx` | MS43X001 logging definition, v1.0.0 | GPL-3.0, as published in the MS4X project's [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware) repository (`MS43X001/definitions/`, the same content apart from line endings) |
 | `definitions/Siemens_MS43_Extended_Log_v2.9_M54B22.adx` | Extended Log v2.9, M54B22 | no stated license |
 | `definitions/Siemens_MS43_Extended_Log_v2.9_M54B25.adx` | Extended Log v2.9, M54B25 | no stated license |
@@ -39,7 +40,7 @@ The overlay is not in this repository: its source is in [MS43X001_CUSTOM](https:
 
 ### Not included
 
-- **The MS43X001 map definitions (XDF)** are not in this repository. Get them from the MS4X project (they are in the MS43X-Custom-Firmware repository) and open them in the app. `.gitignore` keeps `*.xdf` files out of the repository.
+- **Stock MS430069 map definitions (XDF)** have no stated license and are not in this repository. Get them from the MS4X project and open them in the app. `.gitignore` keeps `*.xdf` files (other than the GPL-3.0 `definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf`) out of the repository.
 - **Bins** (ECU flash images) are never committed, neither stock nor tuned, nor any bin with the overlay. `.gitignore` keeps `*.bin` and `*.bak` files out of the repository.
 - **The emulator** used to test the overlay is a separate project: [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR).
 
