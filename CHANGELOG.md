@@ -6,6 +6,26 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+MS43 Tuner, the custom firmware and the emulator now share `0.4` release numbering (firmware `0.4` corresponds to overlay `11.1`, and firmware `0.3` to `v11.0`).
+
+### Added
+
+- **Firmware 0.4 sparse VE zones and expanded RAM (`1,264` B)**: detects the 183-entry catalogue (1,036-byte Pool A + 228-byte Pool B) and automatically uses 4 sparse zone tiers (`80 / 144 / 208 / 272` B for up to `2 / 4 / 6 / 8` edited `4x4` squares) before promoting to a full `512`-byte copy above 8 squares, allowing up to 5–8 zoned VE tables live at once.
+- **Android devices support and first prebuilt APK (`0.4.0`, `versionCode 24`)**: adapts Live, Tuning, Fun, Performance, Settings and setup flows for portrait/narrow phone screens alongside landscape head units, and ships a prebuilt ARM64 APK in releases.
+- **Bundled MS43X001 XDF**: includes the GPL-3.0 `Siemens_MS43_MS43X001_512K_v1.0.0.xdf` definition in the repository, Windows desktop/CLI archives and Android APK (embedded automatically on first launch).
+
+### Changed
+
+- Unified live firmware version labels across the app and CLI: `firmware 0.4`, `firmware 0.3 (v11.0)`, `firmware v10.5` and `firmware v10.4`.
+- Live table `6D 02` writes are chunked into contiguous runs of at most 64 bytes (`MostWrite`), preventing `125 kbaud` ISR drops during full-map sends and cutting whole-map transfer count.
+
+### Fixed
+
+- Refused `Loaded` zones left behind by an interrupted send instead of trusting stale bytes on reconnect.
+- Switched an active VE zone off/on immediately after `Send` without requiring an intervening `Status` poll, and preserved existing live tables safely when a tier promotion (`Overlap`) does not fit in free RAM.
+
 ## [0.3.0] - 2026-12-13
 
 V11 live tuning remains experimental.
