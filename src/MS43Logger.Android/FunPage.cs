@@ -15,6 +15,8 @@ namespace MS43Logger.Android;
 /// on the right as rows divided by hairlines. Edits change the live page only; Send (the screen's one primary button)
 /// puts them in the ECU, every group checked first and the switch last; the Live settings switch flips between the sent
 /// settings and the flashed ones. A setting's caption is its description's first line: tap the setting for the rest.
+/// On a narrow screen (a phone held upright) the rail is a picker over the settings; below the head unit's width a
+/// setting's name takes a line of its own over its value and steps.
 /// </summary>
 internal sealed class FunPage
 {
@@ -26,6 +28,8 @@ internal sealed class FunPage
     private readonly Button _send, _undo, _redo;
     private readonly Switch _ab;
     private readonly LinearLayout _fields, _hardcut;
+    private readonly Picker? _feature;
+    private readonly bool _stacked;
     private readonly List<FieldRow> _rows = new();
     private readonly EditText[] _gears = new EditText[6];
     private readonly EditText _hysteresis;
@@ -43,27 +47,45 @@ internal sealed class FunPage
         _activity = activity;
         _fun = fun;
         var c = activity;
-        var root = Ui.Row(c);
+        var narrow = Ui.Narrow(c);
+        _stacked = !Ui.Wide(c);
+        var root = narrow ? Ui.Column(c) : Ui.Row(c);
         root.SetGravity(GravityFlags.Top);
         root.SetBackgroundColor(Ui.Pane);
 
-        var rail = Ui.Column(c);
-        rail.SetBackgroundColor(Ui.Frame);
-        rail.SetPadding(0, Ui.Dp(c, 8), 0, Ui.Dp(c, 8));
-        foreach (var key in FunFeatures.Order)
+        if (narrow)
         {
-            var row = new RailRow(c, FunController.Titles[key], () => Select(key));
-            rail.AddView(row.View, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 62)));
-            _rail[key] = row;
+            // The features as a picker on the Frame band, each with what its switch reads.
+            var band = Ui.Row(c);
+            band.SetBackgroundColor(Ui.Frame);
+            band.SetPadding(Ui.Dp(c, 12), Ui.Dp(c, 8), Ui.Dp(c, 12), Ui.Dp(c, 8));
+            _feature = new Picker(activity, "Fun feature", index => Select(FunFeatures.Order[index]));
+            _feature.Button.ContentDescription = "Choose the Fun feature";
+            band.AddView(_feature.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1));
+            root.AddView(band, Ui.Full(c));
+            root.AddView(Ui.Rule(c));
         }
-        var railScroll = new ScrollView(c) { FillViewport = true };
-        railScroll.SetBackgroundColor(Ui.Frame);
-        railScroll.AddView(rail);
-        root.AddView(railScroll, new LinearLayout.LayoutParams(Ui.Dp(c, 264), ViewGroup.LayoutParams.MatchParent));
-        root.AddView(Ui.Rule(c, vertical: true));
+        else
+        {
+            var rail = Ui.Column(c);
+            rail.SetBackgroundColor(Ui.Frame);
+            rail.SetPadding(0, Ui.Dp(c, 8), 0, Ui.Dp(c, 8));
+            foreach (var key in FunFeatures.Order)
+            {
+                var row = new RailRow(c, FunController.Titles[key], () => Select(key));
+                rail.AddView(row.View, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 62)));
+                _rail[key] = row;
+            }
+            var railScroll = new ScrollView(c) { FillViewport = true };
+            railScroll.SetBackgroundColor(Ui.Frame);
+            railScroll.AddView(rail);
+            root.AddView(railScroll, new LinearLayout.LayoutParams(Ui.Dp(c, Ui.Wide(c) ? 264 : 212), ViewGroup.LayoutParams.MatchParent));
+            root.AddView(Ui.Rule(c, vertical: true));
+        }
 
         var detail = Ui.Column(c);
-        detail.SetPadding(Ui.Dp(c, 24), Ui.Dp(c, 18), Ui.Dp(c, 24), Ui.Dp(c, 28));
+        var side = narrow ? 16 : 24;
+        detail.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 18), Ui.Dp(c, side), Ui.Dp(c, 28));
 
         var heading = Ui.Row(c);
         _title = Ui.Text(c, string.Empty, 22, Ui.Ink1, bold: true);
@@ -83,14 +105,17 @@ internal sealed class FunPage
         _problem = bannerText;
         detail.AddView(banner, Ui.Full(c, 14));
 
-        var actions = Ui.Row(c);
+        // Narrow, Send, Undo and Redo fill a line and the Live settings switch takes the next.
+        var actions = narrow ? Ui.Column(c) : Ui.Row(c);
+        var buttons = narrow ? Ui.Row(c) : actions;
         _send = Ui.Button(c, "Send to the car", () => Run(() => _fun.SendAsync(_key)), Ui.ButtonKind.Primary);
-        actions.AddView(_send, Ui.Wrap(c, 12));
+        buttons.AddView(_send, Ui.Wrap(c, 12));
         _undo = Ui.Button(c, "Undo", () => _fun.Undo());
-        actions.AddView(_undo, Ui.Wrap(c, 6));
+        buttons.AddView(_undo, Ui.Wrap(c, 6));
         _redo = Ui.Button(c, "Redo", () => _fun.Redo());
-        actions.AddView(_redo, Ui.Wrap(c));
-        actions.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        buttons.AddView(_redo, Ui.Wrap(c));
+        if (narrow) actions.AddView(buttons, Ui.Full(c));
+        else actions.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         _ab = new Switch(c) { Text = "Live settings" };
         _ab.SetTextColor(Ui.Ink1);
         _ab.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 16);
@@ -100,7 +125,7 @@ internal sealed class FunPage
         _ab.ThumbTintList = new ColorStateList(states, [Ui.Ink1, Ui.Ink3]);
         _ab.TrackTintList = new ColorStateList(states, [Ui.Ink2, Ui.Edge]);
         _ab.CheckedChange += (_, e) => { if (!_syncing) Run(() => _fun.SetOnAsync(_key, e.IsChecked)); };
-        actions.AddView(_ab, Ui.Wrap(c));
+        actions.AddView(_ab, narrow ? Ui.Wrap(c, 0, 8) : Ui.Wrap(c));
         _actions = actions;
         detail.AddView(actions, Ui.Full(c, 16));
 
@@ -114,19 +139,29 @@ internal sealed class FunPage
         _hardcut = Ui.Column(c);
         string[] ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
         for (var i = 0; i < 6; i++) _gears[i] = Ui.NumberField(c, signed: false);
-        for (var r = 0; r < 3; r++)
-        {
-            var pair = Ui.Row(c);
-            pair.AddView(Labelled(c, $"{ordinals[r]} gear", _gears[r], "rpm"), Ui.Weight(1));
-            pair.AddView(Labelled(c, $"{ordinals[r + 3]} gear", _gears[r + 3], "rpm"), Ui.Weight(1));
-            _hardcut.AddView(pair, Ui.Full(c, r == 0 ? 0 : 10));
-        }
         _hysteresis = Ui.NumberField(c, signed: false);
-        var last = Ui.Row(c);
-        last.AddView(Labelled(c, "Hysteresis", _hysteresis, "rpm"), Ui.Weight(1));
         _cutMode = new Picker(activity, "Cut mode", index => { _cut = index; _cutMode!.Show(CutModes, _cut); });
-        last.AddView(Labelled(c, "Cut mode", _cutMode.Button, string.Empty), Ui.Weight(1));
-        _hardcut.AddView(last, Ui.Full(c, 10));
+        if (_stacked)
+        {
+            // One setting a line: the six gears in order, then hysteresis and the cut mode.
+            for (var i = 0; i < 6; i++) _hardcut.AddView(Labelled(c, $"{ordinals[i]} gear", _gears[i], "rpm"), Ui.Full(c, i == 0 ? 0 : 10));
+            _hardcut.AddView(Labelled(c, "Hysteresis", _hysteresis, "rpm"), Ui.Full(c, 10));
+            _hardcut.AddView(Labelled(c, "Cut mode", _cutMode.Button, string.Empty), Ui.Full(c, 10));
+        }
+        else
+        {
+            for (var r = 0; r < 3; r++)
+            {
+                var pair = Ui.Row(c);
+                pair.AddView(Labelled(c, $"{ordinals[r]} gear", _gears[r], "rpm"), Ui.Weight(1));
+                pair.AddView(Labelled(c, $"{ordinals[r + 3]} gear", _gears[r + 3], "rpm"), Ui.Weight(1));
+                _hardcut.AddView(pair, Ui.Full(c, r == 0 ? 0 : 10));
+            }
+            var last = Ui.Row(c);
+            last.AddView(Labelled(c, "Hysteresis", _hysteresis, "rpm"), Ui.Weight(1));
+            last.AddView(Labelled(c, "Cut mode", _cutMode.Button, string.Empty), Ui.Weight(1));
+            _hardcut.AddView(last, Ui.Full(c, 10));
+        }
         _limiterOn = new CheckBox(c) { Text = "Use the live limiter settings" };
         _limiterOn.SetTextColor(Ui.Ink1);
         _limiterOn.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 16);
@@ -142,7 +177,7 @@ internal sealed class FunPage
 
         var detailScroll = new ScrollView(c) { FillViewport = true };
         detailScroll.AddView(detail);
-        root.AddView(detailScroll, Ui.Weight(1));
+        root.AddView(detailScroll, Ui.Weight(1, horizontal: !narrow));
         View = root;
         Select(_key);
     }
@@ -167,7 +202,14 @@ internal sealed class FunPage
         {
             var features = _fun.Features;
             foreach (var feature in features)
-                _rail[feature.Key].Show(feature.IsAvailable ? feature.SwitchText : string.Empty, feature.Key == _key, feature.IsAvailable, _fun.IsOn(feature.Key));
+                if (_rail.TryGetValue(feature.Key, out var row))
+                    row.Show(feature.IsAvailable ? feature.SwitchText : string.Empty, feature.Key == _key, feature.IsAvailable, _fun.IsOn(feature.Key));
+            if (_feature is not null)
+            {
+                string Named(FunFeatureState feature) => feature.IsAvailable && feature.SwitchText.Length > 0 ? $"{feature.Title} · {feature.SwitchText}" : feature.Title;
+                var order = FunFeatures.Order.Select(key => features.Single(f => f.Key == key)).ToArray();
+                _feature.Show(order.Select(Named).ToArray(), FunFeatures.Order.ToList().IndexOf(_key));
+            }
 
             var chosen = features.Single(f => f.Key == _key);
             var hardcut = _key == FunFeatures.Hardcut;
@@ -275,7 +317,10 @@ internal sealed class FunPage
         return row;
     }
 
-    /// <summary>One setting: a picker for a switch, else the value with − and + steps and a field to type one.</summary>
+    /// <summary>
+    /// One setting: a picker for a switch, else the value with − and + steps and a field to type one. Stacked (below the
+    /// head unit's width) the name and caption take the full width and the controls the line under them.
+    /// </summary>
     private sealed class FieldRow
     {
         private readonly FunPage _page;
@@ -309,7 +354,16 @@ internal sealed class FunPage
                 names.AddView(caption, Ui.Full(c, 3));
                 names.Click += (_, _) => page.Describe(field);
             }
-            line.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+            var stacked = page._stacked;
+            if (stacked)
+            {
+                column.AddView(names, Ui.Full(c));
+                column.AddView(line, Ui.Full(c, 6));
+            }
+            else
+            {
+                line.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+            }
 
             if (field.Choices is { } choices)
             {
@@ -318,17 +372,32 @@ internal sealed class FunPage
                     _field.Choose(index);
                     _page.Refresh();
                 });
-                line.AddView(_picker.Button, Ui.Sized(c, 300, 52));
+                line.AddView(_picker.Button, stacked ? new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) : Ui.Sized(c, 300, 52));
             }
             else
             {
+                // Stacked, the value and its unit take what the buttons leave, the value at the line's start.
                 _reading = Ui.Number(c, string.Empty, 24, Ui.Ink1);
-                _reading.Gravity = GravityFlags.End;
-                line.AddView(_reading, Ui.Sized(c, 84, -1));
+                _reading.Gravity = stacked ? GravityFlags.Start | GravityFlags.CenterVertical : GravityFlags.End;
                 var units = Ui.Text(c, field.Units, 13, Ui.Ink3);
                 units.SetPadding(Ui.Dp(c, 6), 0, 0, 0);
                 units.SetSingleLine(true);
-                line.AddView(units, Ui.Sized(c, 78, -1, 6));
+                if (stacked)
+                {
+                    // The value over its unit, so a long one ("72.000 °BTDC") keeps its digits on a phone.
+                    var value = Ui.Column(c);
+                    _reading.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 20);
+                    value.AddView(_reading, Ui.Full(c));
+                    units.Ellipsize = TextUtils.TruncateAt.End;
+                    units.SetPadding(0, 0, 0, 0);
+                    value.AddView(units, Ui.Full(c, 1));
+                    line.AddView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 6) });
+                }
+                else
+                {
+                    line.AddView(_reading, Ui.Sized(c, 84, -1));
+                    line.AddView(units, Ui.Sized(c, 78, -1, 6));
+                }
                 var down = Ui.Button(c, "−", () => { _field.StepBy(-1); _page.Refresh(); });
                 down.ContentDescription = $"Lower {field.Label} one step";
                 down.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 22);
@@ -338,14 +407,16 @@ internal sealed class FunPage
                 up.ContentDescription = $"Raise {field.Label} one step";
                 up.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 22);
                 up.SetPadding(0, 0, 0, 0);
-                line.AddView(up, Ui.Sized(c, 52, 52, 14));
+                line.AddView(up, Ui.Sized(c, 52, 52, stacked ? 8 : 14));
                 _input = Ui.NumberField(c, signed: true);
                 _input.Hint = "Value";
                 _input.EditorAction += (_, e) => { if (e.ActionId == ImeAction.Done) Apply(); };
-                line.AddView(_input, Ui.Sized(c, 92, 52, 6));
+                // A narrower field stacked: a little less text size and padding, so "Value" still fits.
+                if (stacked) Ui.Compact(c, _input);
+                line.AddView(_input, Ui.Sized(c, stacked ? 68 : 92, 52, 6));
                 line.AddView(Ui.Button(c, "Set", Apply), Ui.Wrap(c));
             }
-            column.AddView(line, Ui.Full(c));
+            if (!stacked) column.AddView(line, Ui.Full(c));
             _message = Ui.Text(c, string.Empty, 13, Ui.Ink2);
             column.AddView(_message, Ui.Full(c, 4));
             View = column;

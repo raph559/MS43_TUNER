@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Views;
@@ -45,7 +46,7 @@ internal sealed class PermanentDialog
         card.SetPadding(Ui.Dp(c, 22), Ui.Dp(c, 20), Ui.Dp(c, 22), Ui.Dp(c, 14));
         card.AddView(Ui.Text(c, "Make my edits permanent", 20, Ui.Ink1, bold: true), Ui.Full(c));
         var intro = Ui.Text(c, "Writes the edited maps into the ECU's calibration, so the car runs them without this app. "
-            + "A backup of the calibration is saved on this unit first. About 4 minutes, key on, engine off.", 14, Ui.Ink2);
+            + "A backup of the calibration is saved on this device first. About 4 minutes, key on, engine off.", 14, Ui.Ink2);
         intro.SetLineSpacing(Ui.Dp(c, 3), 1);
         card.AddView(intro, Ui.Full(c, 6));
 
@@ -76,15 +77,18 @@ internal sealed class PermanentDialog
         var screen = c.Resources!.DisplayMetrics!.HeightPixels;
         card.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1) { TopMargin = Ui.Dp(c, 2) });
 
+        // Narrow, the write takes the full width over Restore and Close.
+        var narrow = Ui.Narrow(c);
         var buttons = Ui.Row(c);
         _restore = Ui.Button(c, "Restore the backup…", ConfirmRestore, Ui.ButtonKind.Quiet);
         buttons.AddView(_restore, Ui.Wrap(c));
         buttons.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         _close = Ui.Button(c, "Close", _dialog.Dismiss, Ui.ButtonKind.Secondary);
-        buttons.AddView(_close, Ui.Wrap(c, 10));
+        buttons.AddView(_close, Ui.Wrap(c, narrow ? 0 : 10));
         _primary = Ui.Button(c, "Write to the ECU…", ConfirmPrimary, Ui.ButtonKind.Primary);
-        buttons.AddView(_primary, Ui.Wrap(c));
-        card.AddView(buttons, Ui.Full(c, 12));
+        if (narrow) card.AddView(_primary, Ui.Full(c, 12));
+        else buttons.AddView(_primary, Ui.Wrap(c));
+        card.AddView(buttons, Ui.Full(c, narrow ? 6 : 12));
 
         _dialog.SetContentView(card);
         _dialog.SetCanceledOnTouchOutside(false);
@@ -94,6 +98,7 @@ internal sealed class PermanentDialog
         window.SetDimAmount(0.6f);
         _dialog.DismissEvent += (_, _) =>
         {
+            _activity.RequestedOrientation = ScreenOrientation.User;
             _shown = false;
             _write.Changed -= OnChanged;
             Awake(false);
@@ -103,6 +108,8 @@ internal sealed class PermanentDialog
     public static void Show(Activity activity, CarApp app)
     {
         var dialog = new PermanentDialog(activity, app);
+        // A turn of the phone would build the screen again and drop this card mid-write: the screen holds still while it is open.
+        activity.RequestedOrientation = ScreenOrientation.Locked;
         dialog._shown = true;
         dialog._write.Changed += dialog.OnChanged;
         dialog.Refresh();
@@ -154,7 +161,10 @@ internal sealed class PermanentDialog
             var mark = Ui.Text(c, gate.Ok ? "OK" : "NOT YET", 12, gate.Ok ? Ui.Good : Ui.Warn, bold: true);
             row.AddView(mark, new LinearLayout.LayoutParams(Ui.Dp(c, 72), ViewGroup.LayoutParams.WrapContent));
             row.AddView(Ui.Text(c, gate.Text, 15, Ui.Ink1), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
-            _checks.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 34)));
+            // As tall as its words need: on a phone a check takes two lines.
+            row.SetMinimumHeight(Ui.Dp(c, 34));
+            row.SetPadding(0, Ui.Dp(c, 4), 0, Ui.Dp(c, 4));
+            _checks.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
 
         var waiting = _write.Pending is not null;
@@ -190,7 +200,7 @@ internal sealed class PermanentDialog
         var changes = _write.Changes;
         var message = waiting
             ? "The ECU gets the calibration of the write that did not finish. Keep the ignition on until it says done."
-            : $"{changes.Count} map{(changes.Count == 1 ? string.Empty : "s")} go into the ECU's calibration. The calibration is backed up on this unit first. "
+            : $"{changes.Count} map{(changes.Count == 1 ? string.Empty : "s")} go into the ECU's calibration. The calibration is backed up on this device first. "
               + "Keep the ignition on and the engine off until it says done: about 4 minutes. Then turn the key off and on.";
         new AlertDialog.Builder(_activity)
             .SetTitle(waiting ? "Write again?" : "Write the edits into the ECU?")!

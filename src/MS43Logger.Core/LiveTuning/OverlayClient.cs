@@ -20,12 +20,16 @@ public sealed class OverlayClient(IDs2Line line)
     private IReadOnlyList<byte[]>? _flash;
     private OverlaySessionClient? _client;
     private IReadOnlyList<OverlayMap> _maps = OverlayCatalogue.Maps;
+    private OverlayStatus? _raw, _view;
+    private readonly Dictionary<int, byte[]> _zones = new();
 
     /// <summary>Reads the header, verified catalogue and flashed maps. Sends no 0x6D.</summary>
     public OverlayDetection Detect()
     {
         _flash = null;
         _client = null;
+        _raw = _view = null;
+        _zones.Clear();
         var headerBytes = _line.Read(OverlayContract.HeaderAddress, 16);
         var header = OverlayHeader.Parse(headerBytes);
         if (header is null)
@@ -38,7 +42,7 @@ public sealed class OverlayClient(IDs2Line line)
             return new OverlayDetection(header, Array.Empty<byte[]>(), Outdated(header));
         }
 
-        if (headerBytes[14] != 0xD0 + header.Version || headerBytes[15] != 0xC0)
+        if (headerBytes[14] != OverlayProtocol.MagicLow(header) || headerBytes[15] != 0xC0)
             return new OverlayDetection(header, Array.Empty<byte[]>(), "not understood");
 
         _maps = OverlayCatalogue.For(header);
@@ -53,18 +57,73 @@ public sealed class OverlayClient(IDs2Line line)
             return new OverlayDetection(header, Array.Empty<byte[]>(), "not understood");
         }
 
-        _flash = _maps.Select(m => _line.Read(m.Address, m.Bytes)).ToArray();
+        var flash = new byte[_maps.Count][];
+        for (var i = 0; i < _maps.Count; i++)
+            flash[i] = OverlayZones.IsZone(i)
+                ? flash[OverlayZones.VeOf(i)].AsSpan(0, _maps[i].Bytes).ToArray()
+                : _line.Read(_maps[i].Address, _maps[i].Bytes);
+        _flash = flash;
         var limiter = LimiterSettings.Read([.. _line.Read(0x75D47, 6), _line.Read(0x70BFF, 1)[0], _line.Read(0x7131E, 1)[0]]);
-        _client = new OverlaySessionClient(_line, header.Version, _maps);
-        return new OverlayDetection(header, _flash.Select(bytes => (byte[])bytes.Clone()).ToArray(), null, _maps, limiter);
+        _client = new OverlaySessionClient(_line, header.Version, _maps, OverlayLayout.For(header));
+        return new OverlayDetection(header, flash.Select(bytes => (byte[])bytes.Clone()).ToArray(), null, _maps, limiter);
     }
 
     /// <summary>The refusal for an overlay of an unsupported version: the app sends it nothing.</summary>
     public static string Outdated(OverlayHeader header) =>
-        $"The ECU runs live-tuning overlay V{header.Label}; this app works with {OverlayProtocol.Labels} only. "
-        + $"Flash the V{OverlayProtocol.Label} bin to tune live. No live commands will be sent.";
+        $"The ECU runs {header.Name}; this app works with {OverlayProtocol.Labels} only. "
+        + $"Flash firmware {OverlayProtocol.Label} to tune live. No live commands will be sent.";
 
-    public OverlayStatus Status() => Client().Status();
+    /// <summary>
+    /// The ECU's live status. On firmware 0.4, a VE whose zone holds its edits shows the active zone's state, with the
+    /// CRC of the 512 bytes rebuilt from the flash and the zone, <see cref="OverlayEntry.ViaZone"/> set and its active
+    /// <see cref="OverlayEntry.ZoneId"/>; the zone keeps its own entry, which is what holds the RAM.
+    /// </summary>
+    public OverlayStatus Status() => View(Client().Status());
+
+    private OverlayStatus View(OverlayStatus raw)
+    {
+        _raw = raw;
+        if (!OverlayZones.HasZones(raw))
+        {
+            _view = raw;
+            return raw;
+        }
+        var tables = raw.Tables.ToArray();
+        for (var i = 0; i < OverlayZones.VeCount; i++)
+        {
+            var ve = OverlayZones.VeFirst + i;
+            if (tables[ve].State != OverlayState.Free || OverlayZones.ActiveZoneOf(ve, raw) is not { } zone)
+                continue;
+            // A Loaded zone holds whatever its load or an interrupted send left: it has no content to show yet.
+            var crc = tables[zone].State == OverlayState.Loaded || ZoneBytes(zone, tables[zone]) is not { } bytes ? 0
+                : OverlayContract.Crc32(OverlayZones.Expand(bytes, _flash![ve]));
+            tables[ve] = tables[zone] with { ContentCrc32 = crc, ViaZone = true, ZoneId = zone };
+        }
+        _view = raw with { Tables = tables };
+        return _view;
+    }
+
+    /// <summary>
+    /// The bytes of a confirmed zone (Ready or On): the last ones sent while the ECU's CRC matches them, else read back
+    /// and checked against that CRC. Null for a Loaded zone or one whose bytes do not match: nothing in it can be trusted.
+    /// </summary>
+    private byte[]? ZoneBytes(int zone, OverlayEntry entry)
+    {
+        if (entry.State is not (OverlayState.On or OverlayState.Ready)) return null;
+        if (_zones.TryGetValue(zone, out var known) && OverlayContract.Crc32(known) == entry.ContentCrc32) return known;
+        var read = _line.Read(OverlayMemory.Physical(entry.Offset, Layout), OverlayZones.BytesOf(zone));
+        if (OverlayContract.Crc32(read) != entry.ContentCrc32) return null;
+        _zones[zone] = read;
+        return read;
+    }
+
+    /// <summary>The ECU's own entries behind <paramref name="current"/>: the last read when it is that read's view, else a fresh read.</summary>
+    private OverlayStatus Raw(OverlayStatus current)
+    {
+        if (_raw is not null && (ReferenceEquals(current, _view) || ReferenceEquals(current, _raw))) return _raw;
+        Status();
+        return _raw!;
+    }
 
     /// <summary>
     /// Puts <paramref name="copy"/> live: an active map is patched in checked eight-byte groups; a free one is loaded,
@@ -83,32 +142,186 @@ public sealed class OverlayClient(IDs2Line line)
         if (OverlaySettings.ValidateCopy(table, copy, flash) is { } invalid)
             return new SendResult(invalid, null);
 
+        if (OverlayZones.HasZones(current) && OverlayZones.IsVe(table))
+            return SendVe(table, (byte[])copy.Clone(), (byte[])flash.Clone(), Raw(current));
         return client.Send(table, (byte[])copy.Clone(), (byte[])flash.Clone(), current);
     }
 
-    public OverlayReason? On(int table, uint crc) => Run(OverlayContract.On(table, crc));
+    /// <summary>
+    /// A VE on firmware 0.4: 0..8 edited squares go to the smallest zone tier fitting them (2, 4, 6 or 8 squares) while
+    /// keeping an already-large-enough zone in place; > 8 squares promote to the full 512 B copy. Promotions switch the
+    /// larger tier On before freeing smaller ones when room allows, and keep the old zone intact if RAM cannot fit.
+    /// </summary>
+    private SendResult SendVe(int table, byte[] copy, byte[] flash, OverlayStatus raw)
+    {
+        var client = Client();
+        var full = raw.Tables[table];
+        var activeZones = OverlayZones.ActiveZonesOf(table, raw);
 
-    public OverlayReason? Off(int table) => Run(OverlayContract.Off(table));
+        if (full.State != OverlayState.Free)
+        {
+            var r = client.Send(table, copy, flash, raw);
+            if (r is { Refused: null, FreeFirst: null } && activeZones.Count > 0) DropZones(activeZones, raw);
+            return ForVe(r);
+        }
+
+        var changed = OverlayZones.ChangedSquares(copy, flash).Count;
+        var needTier = OverlayZones.TierForSquares(changed);
+
+        if (needTier is not { } minTier)
+        {
+            if (activeZones.Count == 0 || OverlayMemory.Place(table, raw) is not null)
+            {
+                var r = client.Send(table, copy, flash, raw);
+                if (r is { Refused: null, FreeFirst: null } && activeZones.Count > 0) DropZones(activeZones, raw);
+                return ForVe(r);
+            }
+            var without = Without(raw, activeZones);
+            if (OverlayMemory.Place(table, without) is null)
+                return ForVe(new SendResult(OverlayReason.Overlap, OverlayMemory.FreeFirst(table, without)));
+            DropZones(activeZones, raw);
+            return ForVe(client.Send(table, copy, flash, client.Status()));
+        }
+
+        var held = activeZones.Count > 0 ? activeZones[0] : -1;
+        if (held >= 0 && OverlayZones.TierOf(held) >= minTier)
+        {
+            var (step, final) = OverlayZones.Encode(copy, flash, ZoneBytes(held, raw.Tables[held]), OverlayZones.SlotsOf(held))!.Value;
+            if (step is not null)
+            {
+                var first = client.Send(held, step, _flash![held], raw);
+                if (first.Refused is not null || first.FreeFirst is not null) return ForVe(first);
+                _zones[held] = step;
+                raw = client.Status();
+            }
+            var sent = client.Send(held, final, _flash![held], raw);
+            if (sent is { Refused: null, FreeFirst: null })
+            {
+                _zones[held] = final;
+                if (activeZones.Count > 1) DropZones(activeZones.Skip(1).ToArray(), raw);
+            }
+            return ForVe(sent);
+        }
+
+        var target = OverlayZones.ZoneId(table, minTier);
+        var (_, encodedFinal) = OverlayZones.Encode(copy, flash, null, OverlayZones.SlotsOf(target))!.Value;
+        if (activeZones.Count == 0 || OverlayMemory.Place(target, raw) is not null)
+        {
+            var sent = client.Send(target, encodedFinal, _flash![target], raw);
+            if (sent is { Refused: null, FreeFirst: null })
+            {
+                _zones[target] = encodedFinal;
+                if (activeZones.Count > 0) DropZones(activeZones, raw);
+            }
+            return ForVe(sent);
+        }
+
+        var withoutOld = Without(raw, activeZones);
+        if (OverlayMemory.Place(target, withoutOld) is null)
+            return ForVe(new SendResult(OverlayReason.Overlap, OverlayMemory.FreeFirst(target, withoutOld)));
+        DropZones(activeZones, raw);
+        var sentAfterDrop = client.Send(target, encodedFinal, _flash![target], client.Status());
+        if (sentAfterDrop is { Refused: null, FreeFirst: null }) _zones[target] = encodedFinal;
+        return ForVe(sentAfterDrop);
+    }
+
+    private static OverlayStatus Without(OverlayStatus raw, IReadOnlyList<int> dropIds)
+    {
+        var tables = raw.Tables.ToArray();
+        foreach (var id in dropIds) tables[id] = new OverlayEntry(OverlayState.Free, 0, 0);
+        return raw with { Tables = tables };
+    }
+
+    private void DropZones(IReadOnlyList<int> zoneIds, OverlayStatus raw)
+    {
+        foreach (var z in zoneIds)
+        {
+            if (raw.Tables[z].State is OverlayState.On or OverlayState.Ready) Run(OverlayContract.Off(z));
+            Run(OverlayContract.Free(z));
+            _zones.Remove(z);
+        }
+    }
+
+    /// <summary>A map to free first is shown as its VE when it is a zone.</summary>
+    private static SendResult ForVe(SendResult result) =>
+        result.FreeFirst is { } free && OverlayZones.IsZone(free) ? result with { FreeFirst = OverlayZones.VeOf(free) } : result;
+
+    /// <summary>The table a VE's state lives in, from a fresh status: its highest-tier active zone when the full copy is Free.</summary>
+    private (int Holder, OverlayStatus Raw) Holder(int table)
+    {
+        var raw = Client().Status();
+        _raw = raw;
+        var holder = OverlayZones.HasZones(raw) && OverlayZones.IsVe(table) && raw.Tables[table].State == OverlayState.Free
+            && OverlayZones.ActiveZoneOf(table, raw) is { } zone ? zone : table;
+        return (holder, raw);
+    }
+
+    public OverlayReason? On(int table, uint crc)
+    {
+        var probe = _raw ?? Client().Status();
+        if (!OverlayZones.HasZones(probe) || !OverlayZones.IsVe(table)) return Run(OverlayContract.On(table, crc));
+        var (holder, raw) = Holder(table);
+        if (holder == table) return Run(OverlayContract.On(table, crc));
+        if (ZoneBytes(holder, raw.Tables[holder]) is not { } bytes
+            || OverlayContract.Crc32(OverlayZones.Expand(bytes, _flash![table])) != crc) return OverlayReason.Integrity;
+        return Run(OverlayContract.On(holder, OverlayContract.Crc32(bytes)));
+    }
+
+    public OverlayReason? Off(int table) => Run(OverlayContract.Off(Routed(table)));
+
+    /// <summary>The table to address: a VE's holder on firmware 0.4, any other table itself (no extra status read).</summary>
+    private int Routed(int table)
+    {
+        var probe = _raw ?? Client().Status();
+        return OverlayZones.HasZones(probe) && OverlayZones.IsVe(table) ? Holder(table).Holder : table;
+    }
 
     public OverlayReason? AllOn() => Run(OverlayContract.AllOn());
 
     public OverlayReason? AllOff() => Run(OverlayContract.AllOff());
 
-    public OverlayReason? Free(int table) => Run(OverlayContract.Free(table));
+    public OverlayReason? Free(int table)
+    {
+        var probe = _raw ?? Client().Status();
+        if (!OverlayZones.HasZones(probe) || !OverlayZones.IsVe(table))
+            return Run(OverlayContract.Free(table));
+
+        var raw = Client().Status();
+        _raw = raw;
+        var zones = OverlayZones.ActiveZonesOf(table, raw);
+        var hasFull = raw.Tables[table].State != OverlayState.Free;
+        if (!hasFull && zones.Count == 0) return Run(OverlayContract.Free(table));
+
+        if (hasFull && Run(OverlayContract.Free(table)) is { } refusedFull) return refusedFull;
+        foreach (var z in zones)
+        {
+            if (Run(OverlayContract.Free(z)) is { } refusedZone) return refusedZone;
+            _zones.Remove(z);
+        }
+        return null;
+    }
 
     public OverlayReason? Revert() => Run(OverlayContract.Revert());
 
     /// <summary>The bytes of a map's copy in the ECU, read back with DS2 command 06 (a read: no detection needed).</summary>
     public byte[] ReadCopy(int table, OverlayEntry entry)
     {
-        if (table < 0 || table >= _maps.Count || entry.State == OverlayState.Free || !OverlayMemory.Fits(entry.Offset, _maps[table].Bytes))
+        if (entry.ViaZone && table >= 0 && table < _maps.Count && entry.State != OverlayState.Free)
+        {
+            var bytes = entry.ZoneId >= 0 ? OverlayZones.BytesOf(entry.ZoneId) : OverlayZones.MaxBytes;
+            return OverlayZones.Expand(_line.Read(OverlayMemory.Physical(entry.Offset, Layout), bytes), _flash![table]);
+        }
+        if (table < 0 || table >= _maps.Count || entry.State == OverlayState.Free || !OverlayMemory.Fits(entry.Offset, _maps[table].Bytes, Layout))
             throw new InvalidDataException("Invalid map allocation.");
-        return _line.Read(OverlayMemory.Physical(entry.Offset), _maps[table].Bytes);
+        return _line.Read(OverlayMemory.Physical(entry.Offset, Layout), _maps[table].Bytes);
     }
 
     private OverlayReason? Run(byte[] payload) => Client().Run(payload);
 
     public OverlayReason? SendLimiter(LimiterSettings settings) => Client().SendLimiter(settings);
+
+    /// <summary>The pools of the detected overlay; V11.1 has a third.</summary>
+    public OverlayLayout Layout => _client?.Layout ?? OverlayLayout.Standard;
 
     private OverlaySessionClient Client() => _client
         ?? throw new InvalidOperationException($"A supported overlay ({OverlayProtocol.Labels}) must be detected before sending live commands.");

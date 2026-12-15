@@ -117,7 +117,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             if (_tune.Document is null) return "Open a BIN to check live-map support.";
             if (_session?.Detection?.Problem == "not found") return "No live-tuning overlay on this ECU.";
             if (_session?.Detection is { Problem: not null, Header: { } other } && !OverlayProtocol.IsCurrent(other))
-                return $"Overlay V{other.Label} not supported: flash the V{OverlayProtocol.Label} bin.";
+                return $"{other.Title} not supported: flash firmware {OverlayProtocol.Label}.";
             if (_session?.Detection?.Problem is not null) return "Live-tuning overlay not supported.";
             if (!HasVerifiedCatalogue) return "Checking live-map support…";
             return $"{Maps.Count(m => m.Map.ScalarGroup is null && !m.Map.Reserved)} supported maps + {Maps.Count(m => m.Map.ScalarGroup is not null)} settings groups · load while RAM fits";
@@ -618,7 +618,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         };
         var status = _line is null ? null : session?.Last;
         LinkText = _line is not null && session?.Detection?.Header is { } header
-            ? $"Overlay {header.Label} found" + (status is null ? string.Empty
+            ? $"{header.Title} found" + (status is null ? string.Empty
                 : $" · engine {(status.Running ? "running" : "stopped")} · {status.FreeBytes} bytes free")
             : string.Empty;
         foreach (var row in Maps)
@@ -631,22 +631,22 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
                 .SequenceEqual(session?.SentCopy(index) is { } sent && row.Intent != MapIntent.None ? sent : flash[index]);
             row.CanSwitch = !IsReadOnly && status is { Running: true } && row.State is OverlayState.Ready or OverlayState.On;
             row.NotifyIsOn();
-            var fits = status is not null && OverlayMemory.Place(index, status) is not null;
+            var fits = status is not null && OverlayMemory.CanLoad(index, status);
             row.CanLoad = !IsReadOnly && status is { Running: true } && fits && HasDefinition(row.Map);
             var tracking = status is not null && row.State == OverlayState.Free && fits
                 && OverlayMemory.Place(index, status)?.DirectorySlot >= OverlayMemory.BaseSlots
-                    ? OverlayMemory.TrackingBytes(status) == 0 ? $" + {8 + OverlayMemory.LookupBytes} tracking" : " + 8 tracking" : string.Empty;
+                    ? OverlayMemory.TrackingBytes(status) == 0 ? $" + {8 + status.Layout.LookupBytes} tracking" : " + 8 tracking" : string.Empty;
             row.CapacityText = $"{row.Map.Bytes} bytes{tracking}" + (!HasDefinition(row.Map) ? " · XDF definition missing"
                 : status is null ? string.Empty : row.State != OverlayState.Free ? " · allocated" : fits ? " · fits"
                 : row.Map.Group == "VE" && OverlayMemory.LoadedVe(status) is { } other ? $" · free {other.ShortName} first"
                 : " · no room");
         }
-        MemoryCapacity = OverlayMemory.Budget;
+        MemoryCapacity = status?.Layout.Budget ?? OverlayMemory.Budget;
         MemoryUsed = status is null ? 0 : MemoryCapacity - status.FreeBytes;
         MemoryText = status is null ? "Connect to read live RAM usage." : $"{MemoryUsed} / {MemoryCapacity} bytes used · {status.FreeBytes} free";
         var loadedGroups = status is null ? 0 : Maps.Count(row => row.Map.ScalarGroup is not null && status.Tables[row.Map.Index].State != OverlayState.Free);
         AllocationText = status is null ? string.Empty
-            : $"{Maps.Count(row => row.Map.ScalarGroup is null && status.Tables[row.Map.Index].State != OverlayState.Free)} maps + {loadedGroups} settings {(loadedGroups == 1 ? "group" : "groups")} loaded"
+            : $"{Maps.Count(row => row.Map.ScalarGroup is null && !row.Map.Reserved && status.Tables[row.Map.Index].State != OverlayState.Free)} maps + {loadedGroups} settings {(loadedGroups == 1 ? "group" : "groups")} loaded"
                 + $" · {OverlayMemory.TrackingBytes(status)} bytes for extra tracking\nLargest free block: {OverlayMemory.LargestBlock(status)} bytes · hardcut: 8 bytes reserved.";
         if (status?.Limiter is { } hard)
         {
@@ -742,7 +742,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         map.ScalarGroup is not null && ScalarsFor(map) is { } constants && _page is { } page && _history is { } history
             ? LiveScalarRow.Build(page, history, map, constants) : null;
 
-    public string? OverlayLabel => _session?.Detection?.Header?.Label;
+    public string? OverlayLabel => _session?.Detection?.Header?.Name;
 
     /// <summary>The live page's copy of the ECU's maps; null without a verified connection.</summary>
     public CalibrationDocument? Page => _page;

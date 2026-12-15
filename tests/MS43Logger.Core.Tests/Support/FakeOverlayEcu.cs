@@ -3,7 +3,7 @@ using MS43Logger.Core.LiveTuning;
 
 namespace MS43Logger.Core.Tests;
 
-// Application-side test double for overlay V10.4. Compiled C167 behavior needs emulator tests.
+// Application-side test double for the supported overlays. Compiled C167 behavior needs emulator tests.
 // HeaderVersion and Minor alter only the header for detection tests.
 internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? catalogue = null) : IDs2Line
 {
@@ -14,6 +14,16 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
         return new FakeOverlayEcu(image, OverlayCatalogue.MapsV11) { HeaderVersion = 11, Minor = 0 };
     }
+
+    /// <summary>Firmware 0.4 (LTOV 11.1): one block Pool A (041B90, logical 0..1035), Pool B at logical 1040, starts as offset/8.</summary>
+    public static FakeOverlayEcu V111(byte[] image)
+    {
+        OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
+        return new FakeOverlayEcu(image, OverlayCatalogue.MapsFw04) { HeaderVersion = 11, Minor = 1, Layout = OverlayLayout.V111 };
+    }
+
+    /// <summary>Where the copies are in RAM, for reads and the budget.</summary>
+    public OverlayLayout Layout { get; init; } = OverlayLayout.Standard;
 
     /// <summary>A 512 KiB bin with the first five maps filled in (AFR cells 128.., the others 20..), as the overlay's flash.</summary>
     public static byte[] Image(int seed = 0)
@@ -45,7 +55,7 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public bool HasOverlay { get; set; } = true;
     public int? ScalarFlagsOverride { get; set; }
     public OverlayEntry[] Entries { get; } = (catalogue ?? OverlayV10.Maps).Select(_ => new OverlayEntry(OverlayState.Free, 0, 0)).ToArray();
-    public byte[] Copies { get; } = new byte[932];
+    public byte[] Copies { get; } = new byte[1448];
     public LimiterSettings Limiter { get; private set; } = new(flash.AsSpan(0x75D47, 6).ToArray(), flash[0x70BFF], flash[0x7131E] != 0, false);
     public List<byte[]> Requests { get; } = new();
     public List<int> Waits { get; } = new();
@@ -84,7 +94,7 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public int DropWrites { get; set; }
 
     /// <summary>The status the ECU would give now, without sending anything.</summary>
-    public OverlayStatus Peek() => OverlayMemory.ParseStatus(StatusFrame(), OverflowPool(), HeaderVersion);
+    public OverlayStatus Peek() => OverlayMemory.ParseStatus(StatusFrame(), OverflowPool(), HeaderVersion, Layout);
 
     /// <summary>The engine stalls with the key on: not running, and the overlay switches everything off.</summary>
     public void Stall() { Running = false; AutomaticDisable(); }
@@ -110,13 +120,15 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public byte[] Read(int address, int count)
     {
         var header = new byte[16]; "LTOV"u8.CopyTo(header); Put16(header, 4, (ushort)(HeaderVersion | Minor << 8)); Put16(header, 6, 0xB554);
-        Put16(header, 8, 0xC800); Put16(header, 10, 0xD000); Put16(header, 12, (ushort)Maps.Count); Put16(header, 14, HeaderMagic ?? (ushort)(0xC0D0 + HeaderVersion));
+        Put16(header, 8, 0xC800); Put16(header, 10, 0xD000); Put16(header, 12, (ushort)Maps.Count); Put16(header, 14, HeaderMagic ?? (ushort)(0xC0D0 + HeaderVersion + (HeaderVersion == 11 && Minor == 1 ? 1 : 0)));
         var list = Maps.SelectMany(m => new byte[] { (byte)(m.Address / 0x4000), 0,
             (byte)(m.Address % 0x4000), (byte)(m.Address % 0x4000 >> 8), (byte)m.Bytes, (byte)(m.Bytes >> 8), (byte)(m.ScalarGroup is null ? m.Flags : ScalarFlagsOverride ?? m.Flags), 0 }).ToArray();
         if (HasOverlay && address >= OverlayContract.HeaderAddress && address < OverlayContract.HeaderAddress + 16) return header.AsSpan(address - OverlayContract.HeaderAddress, count).ToArray();
         if (address >= 0xCC800 && address < 0xCC800 + list.Length) return list.AsSpan(address - 0xCC800, count).ToArray();
         if (address == OverlayMemory.LimiterAddress) return WireLimiter().AsSpan(0, count).ToArray();
-        if (address is >= 0x41D00 and < 0x41FC0) return Copies.AsSpan(address - 0x41D00, count).ToArray();
+        if (address >= Layout.PoolAAddress && address < Layout.PoolAAddress + Layout.PoolAStorageEnd)
+            return Copies.AsSpan(address - Layout.PoolAAddress, count).ToArray();
+        if (address is >= 0x41D00 and < 0x41FC0) return new byte[count];
         if (address is >= 0xE6E0 and < 0xE7C4)
         {
             BeforeOverflowRead?.Invoke();
@@ -224,17 +236,17 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
 
     public byte[] OverflowPool()
     {
-        var pool = Copies.AsSpan(704).ToArray(); var records = OverflowEntries();
+        var pool = Copies.AsSpan(Layout.PoolBStart, OverlayMemory.PoolBBytes).ToArray(); var records = OverflowEntries();
         if (records.Length > 0)
         {
-            Array.Clear(pool, 228 - OverlayMemory.LookupBytes, OverlayMemory.LookupBytes);
+            Array.Clear(pool, 228 - Layout.LookupBytes, Layout.LookupBytes);
             for (var id = 0; id < Entries.Length; id++)
-                if (Entries[id].State != OverlayState.Free) pool[228 - OverlayMemory.LookupBytes + id / 8] |= (byte)(1 << (id % 8));
+                if (Entries[id].State != OverlayState.Free) pool[228 - Layout.LookupBytes + id / 8] |= (byte)(1 << (id % 8));
         }
         for (var i = 0; i < records.Length; i++)
         {
             var e = records[i]; var id = Array.FindIndex(Entries, x => ReferenceEquals(x, e)); var at = (e.DirectorySlot - 5) * 4;
-            pool[at] = (byte)e.State; pool[at + 1] = (byte)id; pool[at + 2] = (byte)(e.Offset / 4);
+            pool[at] = (byte)e.State; pool[at + 1] = (byte)id; pool[at + 2] = (byte)(e.Offset / Layout.OffsetUnit);
             pool[at + 3] = i + 1 == records.Length ? (byte)255 : (byte)(records[i + 1].DirectorySlot - 5);
             BinaryPrimitives.WriteUInt32LittleEndian(pool.AsSpan(at + 4), e.ContentCrc32);
         }
@@ -249,13 +261,13 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
             var e = Entries[i];
             if (e.State == OverlayState.Free || e.DirectorySlot >= 5) continue;
             var at = 6 + e.DirectorySlot * 8;
-            p[at] = (byte)e.State; p[at + 1] = (byte)i; p[at + 2] = (byte)(e.Offset / 4); Put32(p, at + 4, e.ContentCrc32);
+            p[at] = (byte)e.State; p[at + 1] = (byte)i; p[at + 2] = (byte)(e.Offset / Layout.OffsetUnit); Put32(p, at + 4, e.ContentCrc32);
         }
         var records = OverflowEntries();
         p[9] = (byte)_disableEpoch; p[17] = (byte)(_disableEpoch >> 8);
         p[41] = records.Length == 0 ? (byte)255 : (byte)(records[0].DirectorySlot - 5);
-        var free = OverlayMemory.Budget - Maps.Where(m => Entries[m.Index].State != OverlayState.Free).Sum(m => m.Bytes)
-            - records.Length * 8 - (records.Length == 0 ? 0 : OverlayMemory.LookupBytes);
+        var free = Layout.Budget - Maps.Where(m => Entries[m.Index].State != OverlayState.Free).Sum(m => m.Bytes)
+            - records.Length * 8 - (records.Length == 0 ? 0 : Layout.LookupBytes);
         BinaryPrimitives.WriteUInt16BigEndian(p.AsSpan(46), (ushort)free);
         Put32(p, 48, Session); Put32(p, 52, Revision); WireLimiter().CopyTo(p, 56);
         return Frame([0xA0, .. p]);

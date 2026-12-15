@@ -58,7 +58,7 @@ public sealed class LiveMapsController
         if (!_maps.ContainsKey(_selected)) _selected = Entries.Count > 0 ? Entries[0].Index : -1;
     }
 
-    /// <summary>The maps this app can edit: those of the overlay's catalogue the imported XDF defines.</summary>
+    /// <summary>The maps this app can edit: those of the overlay's catalogue the XDF defines.</summary>
     public IReadOnlyList<LiveMapEntry> Entries { get; private set; } = [];
 
     /// <summary>Raised with the Fun controller's: a status, a send, an edit.</summary>
@@ -135,7 +135,7 @@ public sealed class LiveMapsController
 
     /// <summary>"320 of 896 bytes used · 576 free", or what is missing.</summary>
     public string MemoryText => _owner.Status is { } status
-        ? $"{OverlayMemory.Budget - status.FreeBytes} of {OverlayMemory.Budget} bytes used · {status.FreeBytes} free"
+        ? $"{status.Layout.Budget - status.FreeBytes} of {status.Layout.Budget} bytes used · {status.FreeBytes} free"
         : string.Empty;
 
     /// <summary>How many maps (not settings groups) the ECU holds now.</summary>
@@ -252,10 +252,12 @@ public sealed class LiveMapsController
         if (ReadOnlyReason is { } why) return why;
         if (_owner.Status is not { } status) return "Waiting for the ECU's status.";
         if (!status.Running) return "Start the engine: the ECU takes live maps only while it runs.";
-        if (StateOf(index) is null or OverlayState.Free && OverlayMemory.Place(index, status) is null)
+        if (StateOf(index) is null or OverlayState.Free && !OverlayMemory.CanLoad(index, status))
         {
             if (_maps.TryGetValue(index, out var item) && item.Map.Group == "VE" && OverlayMemory.LoadedVe(status) is { } other)
-                return $"Only one VE map fits in RAM. Free {other.ShortName} first.";
+                return status.Layout == OverlayLayout.V111
+                    ? $"The live RAM has no room for another VE. Free {other.ShortName} first."
+                    : $"Only one VE map fits in RAM. Free {other.ShortName} first.";
             return "No room in the ECU for this map: free another map first.";
         }
         return null;

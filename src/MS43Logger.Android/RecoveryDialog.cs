@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Views;
@@ -56,7 +57,7 @@ internal sealed class RecoveryDialog
         _banner = Ui.Banner(c, true);
         _banner.Text.Text = "A full write did not finish: the ECU waits in its boot block and the engine will not start. Keep the ignition on, then write the same image again.";
         body.AddView(_banner.View, Ui.Full(c, 12));
-        body.AddView(Ui.Text(c, "Images on this unit", 13, Ui.Ink2, bold: true), Ui.Full(c, 14));
+        body.AddView(Ui.Text(c, "Images on this device", 13, Ui.Ink2, bold: true), Ui.Full(c, 14));
         _images = Ui.Column(c);
         body.AddView(_images, Ui.Full(c, 4));
         _why = Ui.Text(c, string.Empty, 14, Ui.Ink2);
@@ -91,6 +92,7 @@ internal sealed class RecoveryDialog
         window.SetDimAmount(0.6f);
         _dialog.DismissEvent += (_, _) =>
         {
+            _activity.RequestedOrientation = ScreenOrientation.User;
             _shown = false;
             _write.Changed -= OnChanged;
             Awake(false);
@@ -101,6 +103,8 @@ internal sealed class RecoveryDialog
     public static void Show(Activity activity, CarApp app)
     {
         var dialog = new RecoveryDialog(activity, app);
+        // A turn of the phone would build the screen again and drop this card mid-write: the screen holds still while it is open.
+        activity.RequestedOrientation = ScreenOrientation.Locked;
         _open = dialog;
         dialog._shown = true;
         dialog._write.Changed += dialog.OnChanged;
@@ -159,14 +163,25 @@ internal sealed class RecoveryDialog
             _images.AddView(Ui.Text(c, "None yet. Add the full read you made with MS4x Flasher, and the bin you last flashed.", 15, Ui.Ink2), Ui.Full(c));
         foreach (var image in images)
         {
+            // Narrow, the image's name and date take the width and its buttons the line under them.
+            var narrow = Ui.Narrow(c);
+            var block = Ui.Column(c);
             var row = Ui.Row(c);
             var names = Ui.Column(c);
             var title = Ui.Text(c, image.Name, 15, Ui.Ink1);
             title.SetSingleLine(true);
             title.Ellipsize = global::Android.Text.TextUtils.TruncateAt.Middle;
             names.AddView(title);
-            names.AddView(Ui.Number(c, $"added {image.Added:d MMM yyyy, HH:mm} · SHA-256 {image.Sha256[..8]}…", 13, Ui.Ink3), Ui.Full(c, 2));
-            row.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 10) });
+            var added = Ui.Number(c, $"added {image.Added:d MMM yyyy, HH:mm} · SHA-256 {image.Sha256[..8]}…", 13, Ui.Ink3);
+            added.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
+            names.AddView(added, Ui.Full(c, 2));
+            if (narrow)
+            {
+                block.AddView(names, Ui.Full(c));
+                block.AddView(row, Ui.Full(c, 6));
+                row.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+            }
+            else row.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 10) });
             var delete = Ui.Button(c, "Delete", () => Delete(image), Ui.ButtonKind.Quiet);
             delete.Enabled = !working && pending?.Path != image.Path;
             row.AddView(delete, Ui.Wrap(c, 6));
@@ -174,7 +189,8 @@ internal sealed class RecoveryDialog
                 pending?.Path == image.Path ? Ui.ButtonKind.Primary : Ui.ButtonKind.Secondary);
             write.Enabled = !working && (pending is null || pending.Path == image.Path) && _write.WhyNotFullWrite is null;
             row.AddView(write, Ui.Wrap(c));
-            _images.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 64)));
+            if (narrow) _images.AddView(block, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Ui.Dp(c, 8) });
+            else _images.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 64)));
         }
 
         _why.Text = !working && _write.WhyNotFullWrite is { } why ? why : string.Empty;
@@ -208,7 +224,7 @@ internal sealed class RecoveryDialog
     {
         new AlertDialog.Builder(_activity)
             .SetTitle("Delete this image?")!
-            .SetMessage($"{image.Name} is removed from this unit. The file you added it from is not touched.")!
+            .SetMessage($"{image.Name} is removed from this device. The file you added it from is not touched.")!
             .SetPositiveButton("Delete", (_, _) =>
             {
                 if (_write.DeleteRecoveryImage(image) is { } problem) Toast.MakeText(_activity, problem, ToastLength.Long)!.Show();

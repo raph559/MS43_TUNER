@@ -35,11 +35,16 @@ public enum OverlayReason : byte
 }
 
 /// <summary>One map's state, place in the copy area, and CRC-32 of its last verified complete content.</summary>
-public sealed record OverlayEntry(OverlayState State, int Offset, uint ContentCrc32, int DirectorySlot = -1);
+/// <remarks><paramref name="ViaZone"/>: a VE's view of its active zone (<see cref="ZoneId"/>); the zone's own entry holds the RAM.</remarks>
+public sealed record OverlayEntry(OverlayState State, int Offset, uint ContentCrc32, int DirectorySlot = -1, bool ViaZone = false, int ZoneId = -1);
 
 /// <summary>The status reply's fields: the version, whether the engine runs, the richer-only rule, the entries, the free bytes.</summary>
 public sealed record OverlayStatus(int Version, bool Running, bool RicherOnly, IReadOnlyList<OverlayEntry> Tables, int FreeBytes,
-    uint Session = 0, uint Revision = 0, LimiterSettings? Limiter = null);
+    uint Session = 0, uint Revision = 0, LimiterSettings? Limiter = null)
+{
+    /// <summary>Where this overlay's pools are: the status has no minor byte, so the header decides.</summary>
+    public OverlayLayout Layout { get; init; } = OverlayLayout.Standard;
+}
 
 /// <summary>A setting with no XDF entry carries its own definition: how the app shows, scales and limits it.</summary>
 public sealed record OverlayScalarDefinition(string Title, string Description, string Units, string Equation,
@@ -62,7 +67,7 @@ public sealed record OverlayMap(int Index, string Key, string Group, int Address
         ShortName is { } name ? $"{name} · {xdfTitle ?? Key}" : ScalarGroup?.Title ?? xdfTitle ?? Key;
 
     /// <summary>The catalogue's flags: 2 for a settings group (a reserved one too), 4 for 16-bit cells.</summary>
-    public int Flags => ScalarGroup is not null || Reserved ? 2 : ElementBits == 16 ? 4 : 0;
+    public int Flags => ScalarGroup is not null || (Reserved && ElementBits != 16) ? 2 : ElementBits == 16 ? 4 : 0;
 }
 
 /// <summary>

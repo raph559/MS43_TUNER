@@ -272,7 +272,7 @@ public sealed class CarLink : IDisposable
         {
             var header = session.Read(OverlayContract.HeaderAddress, 16);
             if (OverlayHeader.Parse(header) is { } parsed && OverlayProtocol.IsCurrent(parsed)
-                && header[14] == 0xD0 + parsed.Version && header[15] == 0xC0)
+                && header[14] == OverlayProtocol.MagicLow(parsed) && header[15] == 0xC0)
             {
                 HasOverlay = true;
                 _watching = new WatchingPayloadSource(session, session) { Quiet = _quiet };

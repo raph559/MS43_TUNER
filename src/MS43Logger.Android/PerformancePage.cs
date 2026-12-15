@@ -15,14 +15,17 @@ namespace MS43Logger.Android;
 /// waits for, the run with its progress, chart and knock bars, then its figures and Save result), the saved results,
 /// one result, or two results compared. The screen's one primary button is the next step: Arm, Save calibration, Save
 /// result, Compare. The page is built again when what it shows changes; while a test runs only its readings are
-/// refreshed, on the screen's timer.
+/// refreshed, on the screen's timer. On a narrow screen (a phone held upright) the rail is a picker over the page, and
+/// rows that sit side by side on a wider screen stack.
 /// </summary>
 internal sealed class PerformancePage
 {
     private readonly Activity _activity;
     private readonly PerfController _perf;
     private readonly Dictionary<string, RailRow> _rail = new();
-    private readonly RailRow _resultsRow;
+    private readonly RailRow? _resultsRow;
+    private readonly Picker? _testPicker;
+    private readonly bool _narrow;
     private readonly LinearLayout _detail;
     private readonly ScrollView _scroll;
     private readonly HashSet<string> _ticked = new();
@@ -46,9 +49,31 @@ internal sealed class PerformancePage
         _activity = activity;
         _perf = perf;
         var c = activity;
-        var root = Ui.Row(c);
+        _narrow = Ui.Narrow(c);
+        var root = _narrow ? Ui.Column(c) : Ui.Row(c);
         root.SetGravity(GravityFlags.Top);
         root.SetBackgroundColor(Ui.Pane);
+
+        if (_narrow)
+        {
+            // The tests and Results as a picker on the Frame band; a running test says so in its line.
+            var band = Ui.Row(c);
+            band.SetBackgroundColor(Ui.Frame);
+            band.SetPadding(Ui.Dp(c, 12), Ui.Dp(c, 8), Ui.Dp(c, 12), Ui.Dp(c, 8));
+            _testPicker = new Picker(activity, "Test", index => Select(index < PerfController.Tests.Count ? PerfController.Tests[index] : null));
+            _testPicker.Button.ContentDescription = "Choose the test, or Results";
+            band.AddView(_testPicker.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1));
+            root.AddView(band, Ui.Full(c));
+            root.AddView(Ui.Rule(c));
+            _detail = Ui.Column(c);
+            _detail.SetPadding(Ui.Dp(c, 16), Ui.Dp(c, 16), Ui.Dp(c, 16), Ui.Dp(c, 28));
+            _scroll = new ScrollView(c) { FillViewport = true };
+            _scroll.AddView(_detail);
+            root.AddView(_scroll, Ui.Weight(1, horizontal: false));
+            View = root;
+            Refresh();
+            return;
+        }
 
         var rail = Ui.Column(c);
         rail.SetBackgroundColor(Ui.Frame);
@@ -71,7 +96,7 @@ internal sealed class PerformancePage
         var railScroll = new ScrollView(c) { FillViewport = true };
         railScroll.SetBackgroundColor(Ui.Frame);
         railScroll.AddView(rail);
-        root.AddView(railScroll, new LinearLayout.LayoutParams(Ui.Dp(c, 264), ViewGroup.LayoutParams.MatchParent));
+        root.AddView(railScroll, new LinearLayout.LayoutParams(Ui.Dp(c, Ui.Wide(c) ? 264 : 212), ViewGroup.LayoutParams.MatchParent));
         root.AddView(Ui.Rule(c, vertical: true));
 
         _detail = Ui.Column(c);
@@ -84,6 +109,10 @@ internal sealed class PerformancePage
     }
 
     public View View { get; }
+
+    // The comparison table's value and unit columns, tighter when narrow so the label keeps a share.
+    private int Column => _narrow ? 72 : 96;
+    private int UnitColumn => _narrow ? 40 : 52;
 
     private static TextView GroupLabel(Context c, string text)
     {
@@ -115,6 +144,7 @@ internal sealed class PerformancePage
     public void Refresh()
     {
         var run = _perf.Run;
+        var lines = new List<string>();
         foreach (var entry in PerfController.Tests)
         {
             var mine = run is not null && run.Spec.Preset == entry.Spec.Preset;
@@ -125,9 +155,13 @@ internal sealed class PerformancePage
                 RunStage.Finished => "Finished",
                 _ => string.Empty,
             };
-            _rail[entry.Spec.Preset].Show(state, ReferenceEquals(entry, _entry), true, mine && run!.Stage is RunStage.Waiting or RunStage.Running);
+            if (_rail.TryGetValue(entry.Spec.Preset, out var row))
+                row.Show(state, ReferenceEquals(entry, _entry), true, mine && run!.Stage is RunStage.Waiting or RunStage.Running);
+            lines.Add(state.Length > 0 ? $"{entry.Title} · {state}" : $"{entry.Group}: {entry.Title}");
         }
-        _resultsRow.Show(string.Empty, _entry is null, true, false);
+        _resultsRow?.Show(string.Empty, _entry is null, true, false);
+        lines.Add("Saved results");
+        _testPicker?.Show(lines, _entry is null ? lines.Count - 1 : PerfController.Tests.ToList().IndexOf(_entry));
 
         var shown = _entry is { } chosen && run is not null && run.Spec.Preset == chosen.Spec.Preset ? run : null;
         var key = _entry is { } test
@@ -191,8 +225,10 @@ internal sealed class PerformancePage
 
         if (spec.Kind is PerfTestKind.Pull or PerfTestKind.KnockCheck)
         {
+            // Narrow: the label over the two fields, Set and Usual band under them.
             var band = Ui.Row(c);
-            band.AddView(Ui.Text(c, "Engine speed", 16, Ui.Ink1), Ui.Sized(c, 150, -1));
+            if (_narrow) _detail.AddView(Ui.Text(c, "Engine speed", 16, Ui.Ink1), Ui.Full(c, 22));
+            else band.AddView(Ui.Text(c, "Engine speed", 16, Ui.Ink1), Ui.Sized(c, 150, -1));
             var from = Ui.NumberField(c, signed: false);
             from.Text = Whole(spec.StartRpm);
             from.ContentDescription = "The band's start, in rpm";
@@ -203,14 +239,16 @@ internal sealed class PerformancePage
             to.ContentDescription = "The band's end, in rpm";
             band.AddView(to, Ui.Sized(c, 104, 52, 8));
             band.AddView(Ui.Text(c, "rpm", 13, Ui.Ink3), Ui.Wrap(c, 14));
-            band.AddView(Ui.Button(c, "Set", () =>
+            var bandButtons = _narrow ? Ui.Row(c) : band;
+            bandButtons.AddView(Ui.Button(c, "Set", () =>
             {
                 HideKeyboard(from);
                 if (_perf.SetBand(entry.Spec, from.Text, to.Text) is { } problem) Toast.MakeText(_activity, problem, ToastLength.Long)!.Show();
                 Refresh();
             }), Ui.Wrap(c, 6));
-            if (ownBand) band.AddView(Ui.Button(c, "Usual band", () => { _perf.ClearBand(entry.Spec); Refresh(); }, Ui.ButtonKind.Quiet), Ui.Wrap(c));
-            _detail.AddView(band, Ui.Full(c, 22));
+            if (ownBand) bandButtons.AddView(Ui.Button(c, "Usual band", () => { _perf.ClearBand(entry.Spec); Refresh(); }, Ui.ButtonKind.Quiet), Ui.Wrap(c));
+            _detail.AddView(band, Ui.Full(c, _narrow ? 8 : 22));
+            if (_narrow) _detail.AddView(bandButtons, Ui.Full(c, 8));
             _detail.AddView(Ui.Text(c, "The time and the power are measured over this band. Two runs over different bands are compared over the part they share.",
                 13, Ui.Ink3), Ui.Full(c, 6));
         }
@@ -220,7 +258,8 @@ internal sealed class PerformancePage
             // The saved run drawn dashed behind this one while it records: the newest of this test unless another is picked.
             var choices = _perf.BaselinesFor(entry.Spec);
             var row = Ui.Row(c);
-            row.AddView(Ui.Text(c, "Compare against", 16, Ui.Ink1), Ui.Sized(c, 150, -1));
+            if (_narrow) _detail.AddView(Ui.Text(c, "Compare against", 16, Ui.Ink1), Ui.Full(c, 22));
+            else row.AddView(Ui.Text(c, "Compare against", 16, Ui.Ink1), Ui.Sized(c, 150, -1));
             var picker = new Picker(_activity, "Compare against", index =>
             {
                 _perf.SetBaseline(entry.Spec, index == 0 ? null : choices[index - 1].FileName);
@@ -231,7 +270,7 @@ internal sealed class PerformancePage
                 chosen is null ? 0 : 1 + choices.ToList().FindIndex(header => header.FileName == chosen.FileName));
             picker.Button.Enabled = choices.Count > 0;
             row.AddView(picker.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1));
-            _detail.AddView(row, Ui.Full(c, 22));
+            _detail.AddView(row, Ui.Full(c, _narrow ? 8 : 22));
             _detail.AddView(Ui.Text(c, choices.Count > 0
                 ? "Its engine speed is drawn dashed behind this run, so being ahead or behind shows at once."
                 : "Save a run of this test and the next one is drawn against it.", 13, Ui.Ink3), Ui.Full(c, 6));
@@ -314,9 +353,10 @@ internal sealed class PerformancePage
             var speedo = Ui.NumberField(c, signed: false);
             speedo.Hint = "Speedometer";
             var fields = Ui.Row(c);
-            fields.AddView(gps, Ui.Sized(c, 150, 52, 8));
-            fields.AddView(Ui.Text(c, "km/h", 13, Ui.Ink3), Ui.Wrap(c, 20));
-            fields.AddView(speedo, Ui.Sized(c, 150, 52, 8));
+            // Narrow, the two fields share the width.
+            fields.AddView(gps, _narrow ? new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 6) } : Ui.Sized(c, 150, 52, 8));
+            fields.AddView(Ui.Text(c, "km/h", 13, Ui.Ink3), Ui.Wrap(c, _narrow ? 12 : 20));
+            fields.AddView(speedo, _narrow ? new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 6) } : Ui.Sized(c, 150, 52, 8));
             fields.AddView(Ui.Text(c, "km/h", 13, Ui.Ink3), Ui.Wrap(c));
             _detail.AddView(fields, Ui.Full(c, 10));
             _detail.AddView(Ui.Button(c, "Save calibration", () =>
@@ -448,11 +488,13 @@ internal sealed class PerformancePage
         }
         AddFlags(figures.Flags);
         var shown = figures.Figures.Where(figure => figure.Value is not null).ToArray();
-        for (var i = 0; i < shown.Length; i += 2)
+        // Two figures a line; narrow, one.
+        var per = _narrow ? 1 : 2;
+        for (var i = 0; i < shown.Length; i += per)
         {
             var pair = Ui.Row(c);
             pair.AddView(FigureCell(shown[i]), Ui.Weight(1));
-            pair.AddView(i + 1 < shown.Length ? FigureCell(shown[i + 1]) : new View(c), Ui.Weight(1));
+            if (per == 2) pair.AddView(i + 1 < shown.Length ? FigureCell(shown[i + 1]) : new View(c), Ui.Weight(1));
             _detail.AddView(pair, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 40)) { TopMargin = i == 0 ? Ui.Dp(c, 12) : 0 });
             _detail.AddView(Ui.Rule(c));
         }
@@ -598,7 +640,7 @@ internal sealed class PerformancePage
         actions.AddView(Ui.Button(c, "Delete…", () =>
             new AlertDialog.Builder(_activity)
                 .SetTitle($"Delete “{result.Name}”?")!
-                .SetMessage("The saved run is removed from the head unit. This cannot be undone.")!
+                .SetMessage("The saved run is removed from this device. This cannot be undone.")!
                 .SetPositiveButton("Delete", (_, _) => { if (_perf.Delete(file)) _openFile = null; Refresh(); })!
                 .SetNegativeButton("Keep", (IDialogInterfaceOnClickListener?)null)!
                 .Show()), Ui.Wrap(c));
@@ -640,9 +682,9 @@ internal sealed class PerformancePage
         {
             var cell = Ui.Text(c, title, 13, Ui.Ink3);
             cell.Gravity = GravityFlags.End;
-            head.AddView(cell, Ui.Sized(c, 96, -1));
+            head.AddView(cell, Ui.Sized(c, Column, -1));
         }
-        head.AddView(new View(c), Ui.Sized(c, 52, 1));
+        head.AddView(new View(c), Ui.Sized(c, UnitColumn, 1));
         _detail.AddView(head, Ui.Full(c, 14));
         foreach (var delta in comparison.Deltas.Where(delta => delta.A is not null || delta.B is not null))
         {
@@ -656,11 +698,12 @@ internal sealed class PerformancePage
             {
                 var cell = Ui.Number(c, Value(value, delta.Decimals, signed), 17, value is null ? Ui.Ink3 : ink, bold: signed && value is not null);
                 cell.Gravity = GravityFlags.End;
-                row.AddView(cell, Ui.Sized(c, 96, -1));
+                row.AddView(cell, Ui.Sized(c, Column, -1));
             }
             var unit = Ui.Text(c, delta.Unit, 13, Ui.Ink3);
-            unit.SetPadding(Ui.Dp(c, 8), 0, 0, 0);
-            row.AddView(unit, Ui.Sized(c, 52, -1));
+            unit.SetPadding(Ui.Dp(c, _narrow ? 4 : 8), 0, 0, 0);
+            unit.SetSingleLine(true);
+            row.AddView(unit, Ui.Sized(c, UnitColumn, -1));
             _detail.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 40)));
         }
         _detail.AddView(Ui.Rule(c));

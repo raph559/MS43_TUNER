@@ -1262,7 +1262,9 @@ public class MainWindowViewModel : INotifyPropertyChanged
         {
             var header = MS43Logger.Core.LiveTuning.Ds2Memory.Read(session, MS43Logger.Core.LiveTuning.OverlayContract.HeaderAddress, 16);
             if (MS43Logger.Core.LiveTuning.OverlayHeader.Parse(header) is not { } parsed
-                || !MS43Logger.Core.LiveTuning.OverlayProtocol.IsCurrent(parsed) || header[14] != 0xD0 + parsed.Version || header[15] != 0xC0)
+                || !MS43Logger.Core.LiveTuning.OverlayProtocol.IsCurrent(parsed)
+                || header[14] != MS43Logger.Core.LiveTuning.OverlayProtocol.MagicLow(parsed)
+                || header[15] != 0xC0)
                 return null;
             _overlayState = true;
         }

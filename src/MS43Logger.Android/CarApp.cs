@@ -10,7 +10,7 @@ namespace MS43Logger.Android;
 
 /// <summary>
 /// What outlives the screen: the link, the Fun controller and the one-second keep-alive, built once per process. The
-/// screen can be rebuilt (a rotation, the head unit's sleep) without dropping the link. The cable is looked up on every
+/// screen can be rebuilt (a turn of the phone, the head unit's sleep) without dropping the link. The cable is looked up on every
 /// connect, so one that comes back after a sleep or a replug is found again; a detached cable fails the port at once.
 /// </summary>
 public sealed class CarApp
@@ -71,6 +71,10 @@ public sealed class CarApp
 
     public static CarApp Get(Context context) => _instance ??= new CarApp(context);
 
+    /// <summary>Whether the saved theme is Day now, for a screen shown before the app is built (the XDF import).</summary>
+    internal static bool SavedIsDay(Context context) =>
+        HeadUnitSettings.Load(context.GetSharedPreferences("ms43", FileCreationMode.Private)!.GetString(SettingsKey, null)).IsDay;
+
     public CarLink Link { get; }
 
     public FunController Fun { get; }
@@ -112,7 +116,7 @@ public sealed class CarApp
 
     public HeadUnitSettings Settings { get; }
 
-    /// <summary>"MS43 Tuner for Android 0.2.0": shown in Settings and stored with every saved run.</summary>
+    /// <summary>"MS43 Tuner for Android 0.4.0": shown in Settings and stored with every saved run.</summary>
     public string Version { get; }
 
     private const string SettingsKey = "settings";

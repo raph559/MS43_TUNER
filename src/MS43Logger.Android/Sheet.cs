@@ -46,9 +46,12 @@ internal static class Sheet
             row.Focusable = true;
             row.ContentDescription = action.Detail is null ? action.Label : $"{action.Label}, {action.Detail}";
             row.Background = Ui.Pressable(c, Ui.ButtonFill, 10, action.Current ? Ui.Ink1 : Ui.ButtonEdge);
-            row.SetPadding(Ui.Dp(c, 16), 0, Ui.Dp(c, 14), 0);
+            row.SetPadding(Ui.Dp(c, 16), Ui.Dp(c, 8), Ui.Dp(c, 14), Ui.Dp(c, 8));
+            row.SetMinimumHeight(Ui.Dp(c, 56));
+            // Two lines before an ellipsis: on a phone with large text, "Switch everything sent on" and "… off"
+            // must not end the same way.
             var label = Ui.Text(c, (action.Current ? "✓  " : string.Empty) + action.Label, 17, action.Danger ? Ui.Warn : Ui.Ink1, bold: action.Current);
-            label.SetSingleLine(true);
+            label.SetMaxLines(2);
             label.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
             row.AddView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 12) });
             if (action.Detail is { } detail)
@@ -62,14 +65,14 @@ internal static class Sheet
                 dialog.Dismiss();
                 action.Run();
             };
-            rows.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 56)) { TopMargin = Ui.Dp(c, 8) });
+            rows.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Ui.Dp(c, 8) });
         }
 
         // Many actions scroll inside the card, which never grows past most of the screen.
         var scroll = new ScrollView(c) { VerticalScrollBarEnabled = true };
         scroll.AddView(rows);
         var screen = c.Resources!.DisplayMetrics!.HeightPixels;
-        var wanted = actions.Count * Ui.Dp(c, 64) + Ui.Dp(c, 8);
+        var wanted = actions.Count * Ui.Dp(c, Ui.Narrow(c) ? 84 : 64) + Ui.Dp(c, 8);
         card.AddView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Math.Min(wanted, (int)(screen * 0.62))) { TopMargin = Ui.Dp(c, 6) });
 
         var cancel = Ui.Button(c, "Cancel", dialog.Dismiss, Ui.ButtonKind.Quiet);

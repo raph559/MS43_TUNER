@@ -11,6 +11,11 @@
     <ProjectReference Include="..\MS43Logger.Core\MS43Logger.Core.csproj" />
   </ItemGroup>
 
+  <!-- A build that has the XDF beside it (the lab's) carries a copy, so its app needs no import; the public build has none and asks for the user's own. -->
+  <ItemGroup>
+    <EmbeddedResource Condition="Exists('..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf')" Include="..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf" Link="Definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf" LogicalName="MS43X001.xdf" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="MS43Logger.Mobile.Tests" />
   </ItemGroup>

@@ -9,7 +9,9 @@ namespace MS43Logger.Android;
 
 /// <summary>
 /// Settings, as rows divided by hairlines: how the app behaves around the cable, the car values the Performance tests
-/// use, the calibrations as they stand, and where the app keeps its files. Every change is saved at once.
+/// use, the calibrations as they stand, and where the app keeps its files. Every change is saved at once. On a narrow
+/// screen (a phone held upright) a row's name and caption take the full width and its controls the line under them;
+/// a switch stays beside its name.
 /// </summary>
 internal sealed class SettingsPage
 {
@@ -22,6 +24,7 @@ internal sealed class SettingsPage
     private readonly EditText _dayFrom, _nightFrom;
     private readonly TextView _overlayReadings, _overlayState;
     private readonly Button _overlayAllow;
+    private readonly bool _narrow;
 
     public SettingsPage(Activity activity, CarApp app, Action applied, Action themeChanged)
     {
@@ -29,8 +32,10 @@ internal sealed class SettingsPage
         _app = app;
         var c = activity;
         var settings = app.Settings;
+        _narrow = Ui.Narrow(c);
         _column = Ui.Column(c);
-        _column.SetPadding(Ui.Dp(c, 32), Ui.Dp(c, 18), Ui.Dp(c, 32), Ui.Dp(c, 32));
+        var side = _narrow ? 16 : 32;
+        _column.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 18), Ui.Dp(c, side), Ui.Dp(c, 32));
 
         void Changed()
         {
@@ -44,25 +49,25 @@ internal sealed class SettingsPage
         Toggle("Connect when the cable is plugged in", "Also when the app opens with the cable already in.", settings.ConnectOnCable, on => { settings.ConnectOnCable = on; Changed(); });
         Toggle("Start a log with every connect", "A CSV file per drive, in the logs folder below.", settings.LogOnConnect, on => { settings.LogOnConnect = on; Changed(); });
         Toggle("Keep the screen on", "While MS43 Tuner is in front.", settings.KeepScreenOn, on => { settings.KeepScreenOn = on; Changed(); });
-        Toggle("Keep running under CarPlay", "The link, the log and a running test go on while another app is in front. Android shows a notification meanwhile.",
+        Toggle("Keep running behind other apps", "The link, the log and a running test go on while another app (CarPlay, maps) is in front. Android shows a notification meanwhile.",
             settings.RunInBackground, on => { settings.RunInBackground = on; Changed(); });
 
-        Section("Over CarPlay");
-        Toggle("Show readings over other apps", "A small strip on top of CarPlay while the car is connected. Drag it to move it, tap it to open MS43 Tuner, hold it to hide it.",
+        Section("Over other apps");
+        Toggle("Show readings over other apps", "A small strip on top of other apps (CarPlay, maps) while the car is connected. Drag it to move it, tap it to open MS43 Tuner, hold it to hide it.",
             settings.ShowOverlay, on => { settings.ShowOverlay = on; Changed(); if (on && !app.Overlay.Allowed) AskOverlay(); });
-        var allowRow = Row("Android's permission", "Android must allow MS43 Tuner to display over other apps.");
+        var allowRow = Row("Android's permission", "Android must allow MS43 Tuner to display over other apps.", stack: true);
         _overlayState = Ui.Text(c, string.Empty, 15, Ui.Ink2);
         allowRow.AddView(_overlayState, Ui.Wrap(c, 12));
         _overlayAllow = Ui.Button(c, "Allow…", AskOverlay);
         allowRow.AddView(_overlayAllow, Ui.Wrap(c));
-        var readingsRow = Row("Readings on the strip", "Up to four.");
+        var readingsRow = Row("Readings on the strip", "Up to four.", stack: true);
         _overlayReadings = Ui.Text(c, string.Empty, 15, Ui.Ink2);
-        _overlayReadings.Gravity = GravityFlags.End;
-        readingsRow.AddView(_overlayReadings, Ui.Sized(c, 330, -1, 12));
+        _overlayReadings.Gravity = _narrow ? GravityFlags.Start : GravityFlags.End;
+        readingsRow.AddView(_overlayReadings, _narrow ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 12) } : Ui.Sized(c, 330, -1, 12));
         readingsRow.AddView(Ui.Button(c, "Choose…", () => ChooseOverlay(Changed)), Ui.Wrap(c));
 
         Section("Display");
-        var themeRow = Row("Theme", "Night for the dark, Day for sunlight, or Automatic by the clock. The layout is the same.");
+        var themeRow = Row("Theme", "Night for the dark, Day for sunlight, or Automatic by the clock. The layout is the same.", stack: true);
         _theme = new Picker(activity, "Theme", index =>
         {
             var before = settings.IsDay;
@@ -71,16 +76,18 @@ internal sealed class SettingsPage
             if (settings.IsDay != before) themeChanged();
             else Refresh();
         });
-        themeRow.AddView(_theme.Button, Ui.Sized(c, 220, 52));
-        var timesRow = Row("Automatic theme", "Day from the first time, Night from the second, on the head unit's clock.");
+        themeRow.AddView(_theme.Button, Wide220(c));
+        var timesRow = Row("Automatic theme", "Day from the first time, Night from the second, on this device's clock.", stack: true);
         _dayFrom = Ui.TextField(c, "07:00");
         _dayFrom.ContentDescription = "Day starts at";
-        timesRow.AddView(Ui.Text(c, "Day from", 14, Ui.Ink2), Ui.Wrap(c, 8));
-        timesRow.AddView(_dayFrom, Ui.Sized(c, 92, 52, 14));
+        // Narrow, "Day" and "Night": the caption above already says from when, and the line fits a 360 dp phone.
+        timesRow.AddView(Ui.Text(c, _narrow ? "Day" : "Day from", 14, Ui.Ink2), Ui.Wrap(c, 8));
+        timesRow.AddView(_dayFrom, Ui.Sized(c, _narrow ? 72 : 92, 52, _narrow ? 10 : 14));
         _nightFrom = Ui.TextField(c, "18:00");
         _nightFrom.ContentDescription = "Night starts at";
-        timesRow.AddView(Ui.Text(c, "Night from", 14, Ui.Ink2), Ui.Wrap(c, 8));
-        timesRow.AddView(_nightFrom, Ui.Sized(c, 92, 52, 8));
+        if (_narrow) { Ui.Compact(c, _dayFrom); Ui.Compact(c, _nightFrom); }
+        timesRow.AddView(Ui.Text(c, _narrow ? "Night" : "Night from", 14, Ui.Ink2), Ui.Wrap(c, 8));
+        timesRow.AddView(_nightFrom, Ui.Sized(c, _narrow ? 72 : 92, 52, 8));
         timesRow.AddView(Ui.Button(c, "Set", () =>
         {
             if (settings.SetThemeTimes(_dayFrom.Text ?? string.Empty, _nightFrom.Text ?? string.Empty) is { } problem)
@@ -94,7 +101,8 @@ internal sealed class SettingsPage
             if (settings.IsDay != Ui.IsDay) themeChanged();
             else Refresh();
         }), Ui.Wrap(c));
-        _themeTimes = timesRow;
+        // Narrow, the row is the block over the controls line Row returned.
+        _themeTimes = _narrow ? (View)timesRow.Parent! : timesRow;
         _themeTimesRule = _column.GetChildAt(_column.ChildCount - 1)!;
         Toggle("Mark the highest value on dials", "A short mark at each dial's peak. Tap a reading on Live to see its lowest and highest and to reset them.",
             settings.ShowPeaks, on => { settings.ShowPeaks = on; Changed(); });
@@ -107,7 +115,7 @@ internal sealed class SettingsPage
         Toggle("Mark the cells the engine has been on", "A bar under every cell the engine's position crossed while the Live tuning tab was in front, since the app started. More clears them.",
             settings.MarkVisited, on => { settings.MarkVisited = on; Changed(); });
         Info("Kept edits").Text = "Edits to maps and Fun settings are kept when the key goes off, and come back unsent at the next connect. File: " + app.KeptEditsPath;
-        var permanentRow = Row("Make my edits permanent", "Writes the edited maps into the ECU's calibration, with a backup on this unit first. Also finishes a write that was cut, and restores a backup. Backups: " + app.Write.BackupFolder);
+        var permanentRow = Row("Make my edits permanent", "Writes the edited maps into the ECU's calibration, with a backup on this device first. Also finishes a write that was cut, and restores a backup. Backups: " + app.Write.BackupFolder);
         permanentRow.AddView(Ui.Button(c, "Open…", () => PermanentDialog.Show(_activity, app)), Ui.Wrap(c));
         var recoveryRow = Row("Recovery: write a whole image", "Puts a whole image back into the ECU, program and calibration, to get the car back without the laptop. Only images added here, and only onto the ECU they come from. Images: " + app.Write.RecoveryFolder);
         recoveryRow.AddView(Ui.Button(c, "Open…", () => RecoveryDialog.Show(_activity, app)), Ui.Wrap(c));
@@ -115,9 +123,9 @@ internal sealed class SettingsPage
         Section("Car, for the Performance tests");
         _mass = Value("Test mass", "The car with its driver, in kg. The power estimate scales with it.", "kg", text => settings.SetMass(text), Changed, signed: false);
         _tyre = Value("Tyre size", "As on the sidewall, for example 225/45 R17.", string.Empty, text => settings.SetTyre(text), Changed, text: true);
-        var gearboxRow = Row("Gearbox", "An automatic's converter slips, so its pulls are flagged.");
+        var gearboxRow = Row("Gearbox", "An automatic's converter slips, so its pulls are flagged.", stack: true);
         _gearbox = new Picker(activity, "Gearbox", index => { settings.Automatic = index == 1; Changed(); });
-        gearboxRow.AddView(_gearbox.Button, Ui.Sized(c, 220, 52));
+        gearboxRow.AddView(_gearbox.Button, Wide220(c));
 
         Section("Calibrations");
         _pedal = Info("Pedal");
@@ -131,7 +139,7 @@ internal sealed class SettingsPage
             const string page = "https://ko-fi.com/raph559";
             try { _activity.StartActivity(new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(page))); }
             catch (ActivityNotFoundException) { Toast.MakeText(c, page, ToastLength.Long)!.Show(); }
-        }), Ui.Wrap(c));
+        }), Ui.Wrap(c, 0, 8));
         _cable = Info("Cable");
         _cableTrouble = Info("Last cable trouble");
         _drop = Info("Last link drop");
@@ -229,21 +237,38 @@ internal sealed class SettingsPage
         _column.AddView(Ui.Rule(c));
     }
 
-    /// <summary>A row with its name and a caption on the left; the caller adds the control on the right.</summary>
-    private LinearLayout Row(string title, string caption)
+    /// <summary>
+    /// A row with its name and a caption on the left; the caller adds the control on the right. With
+    /// <paramref name="stack"/> on a narrow screen the controls go on a line under the name instead, and that line is
+    /// what is returned.
+    /// </summary>
+    private LinearLayout Row(string title, string caption, bool stack = false)
     {
         var c = _activity;
-        var row = Ui.Row(c);
-        row.SetMinimumHeight(Ui.Dp(c, 68));
         var names = Ui.Column(c);
         names.SetPadding(0, Ui.Dp(c, 8), Ui.Dp(c, 16), Ui.Dp(c, 8));
         names.AddView(Ui.Text(c, title, 16, Ui.Ink1));
         if (caption.Length > 0) names.AddView(Ui.Text(c, caption, 13, Ui.Ink3), Ui.Full(c, 3));
+        if (stack && _narrow)
+        {
+            var block = Ui.Column(c);
+            block.AddView(names, Ui.Full(c));
+            var controls = Ui.Row(c);
+            block.AddView(controls, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { BottomMargin = Ui.Dp(c, 10) });
+            _column.AddView(block, Ui.Full(c));
+            _column.AddView(Ui.Rule(c));
+            return controls;
+        }
+        var row = Ui.Row(c);
+        row.SetMinimumHeight(Ui.Dp(c, 68));
         row.AddView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
         _column.AddView(row, Ui.Full(c));
         _column.AddView(Ui.Rule(c));
         return row;
     }
+
+    /// <summary>A picker's place: 220 dp beside its name, or the whole line under it when narrow.</summary>
+    private LinearLayout.LayoutParams Wide220(Context c) => _narrow ? new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) : Ui.Sized(c, 220, 52);
 
     private void Toggle(string title, string caption, bool on, Action<bool> changed)
     {
@@ -259,16 +284,16 @@ internal sealed class SettingsPage
     private TextView Value(string title, string caption, string unit, Func<string, string?> set, Action changed, bool signed = false, bool text = false)
     {
         var c = _activity;
-        var row = Row(title, caption);
+        var row = Row(title, caption, stack: true);
         var reading = Ui.Number(c, string.Empty, 20, Ui.Ink1);
-        reading.Gravity = GravityFlags.End;
-        row.AddView(reading, Ui.Sized(c, 130, -1));
+        reading.Gravity = _narrow ? GravityFlags.Start : GravityFlags.End;
+        row.AddView(reading, Ui.Sized(c, _narrow ? 96 : 130, -1));
         var units = Ui.Text(c, unit, 13, Ui.Ink3);
         units.SetPadding(Ui.Dp(c, 6), 0, 0, 0);
         row.AddView(units, Ui.Sized(c, 34, -1, 8));
         var input = text ? Ui.TextField(c, "New size") : Ui.NumberField(c, signed);
         if (!text) input.Hint = "New value";
-        row.AddView(input, Ui.Sized(c, 150, 52, 6));
+        row.AddView(input, _narrow ? new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 6) } : Ui.Sized(c, 150, 52, 6));
         void Apply()
         {
             if (set(input.Text ?? string.Empty) is { } problem)
@@ -288,13 +313,16 @@ internal sealed class SettingsPage
     private TextView Info(string title)
     {
         var c = _activity;
-        var row = Ui.Row(c);
+        // Narrow, the value goes under its name, so a long path or list keeps the full width.
+        var row = _narrow ? Ui.Column(c) : Ui.Row(c);
         row.SetMinimumHeight(Ui.Dp(c, 52));
-        row.AddView(Ui.Text(c, title, 16, Ui.Ink1), Ui.Sized(c, 220, -1));
+        var name = Ui.Text(c, title, 16, Ui.Ink1);
+        if (_narrow) name.SetPadding(0, Ui.Dp(c, 10), 0, 0);
+        row.AddView(name, _narrow ? Ui.Full(c) : Ui.Sized(c, 220, -1));
         var value = Ui.Number(c, string.Empty, 15, Ui.Ink2);
         value.SetSingleLine(false);
-        value.SetPadding(0, Ui.Dp(c, 10), 0, Ui.Dp(c, 10));
-        row.AddView(value, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+        value.SetPadding(0, Ui.Dp(c, _narrow ? 4 : 10), 0, Ui.Dp(c, 10));
+        row.AddView(value, _narrow ? Ui.Full(c) : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
         _column.AddView(row, Ui.Full(c));
         _column.AddView(Ui.Rule(c));
         return value;

@@ -56,7 +56,7 @@ public sealed class FunTabTests
         try
         {
             Assert.Equal(FunMode.Live, fun.Mode);
-            Assert.Equal("Car connected · editing live (overlay V10.4)", fun.ModeText);
+            Assert.Equal("Car connected · editing live (firmware v10.4)", fun.ModeText);
             Assert.Equal(FunFeatures.Order, fun.Features.Select(f => f.Key));
             Assert.All(fun.Features, f => Assert.True(f.IsAvailable, f.Key));
             Choose(fun, "pops"); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); Screens.Save(window, "fun-live-pops");
@@ -97,7 +97,7 @@ public sealed class FunTabTests
             var pops = fun.Features.Single(f => f.Key == "pops");
             Assert.False(pops.IsAvailable);
             Assert.Equal("Unavailable", pops.SwitchText);
-            Assert.Equal("This bin has no live overlay; the pops need V10.5. Open the V10.5 bin to set them.", pops.Unavailable);
+            Assert.Equal("This bin has no live overlay; the pops need firmware 0.4. Open a firmware 0.4 bin to set them.", pops.Unavailable);
             Assert.Equal("lc", fun.Selected!.Key);
 
             fun.Selected = pops;

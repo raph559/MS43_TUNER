@@ -70,6 +70,50 @@ internal static class Ui
     public static readonly Typeface UiFace = Typeface.Create("sans-serif", TypefaceStyle.Normal)!;
     public static readonly Typeface UiBold = Typeface.Create("sans-serif-medium", TypefaceStyle.Normal)!;
 
+    /// <summary>
+    /// The window's shape, read when a screen is built (a turn builds it again). Narrow: under 600 dp across, a phone
+    /// held upright; the pages stack what sits side by side on a wider screen. Wide: 960 dp or more, the head unit's
+    /// 1024 × 600 and tablets on their side; in between (a phone on its side) the pages keep the side-by-side layout with
+    /// the busiest rows split in two. Short: under 480 dp high, where the header gives up some height.
+    /// </summary>
+    public static bool Narrow(Context context) => context.Resources!.Configuration!.ScreenWidthDp < 600;
+
+    /// <inheritdoc cref="Narrow"/>
+    public static bool Wide(Context context) => context.Resources!.Configuration!.ScreenWidthDp >= 960;
+
+    /// <inheritdoc cref="Narrow"/>
+    public static bool Short(Context context) => context.Resources!.Configuration!.ScreenHeightDp < 480;
+
+    /// <summary>The window's width in pixels, for a block sized from it (Live's dials on a narrow screen).</summary>
+    public static int WindowWidth(Context context) => Dp(context, context.Resources!.Configuration!.ScreenWidthDp);
+
+    /// <summary>
+    /// The screen in a Frame-coloured band that keeps it clear of the status bar, the navigation or gesture bar, a
+    /// camera cut-out and the keyboard. Android 15 and later draw every app edge to edge, under those bars; earlier
+    /// versions (the head unit's Android 10) place the window between them already, and there it adds nothing.
+    /// </summary>
+    public static View ClearOfSystemBars(Context context, View screen)
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(35)) return screen;
+        var band = new FrameLayout(context);
+        band.SetBackgroundColor(Frame);
+        band.AddView(screen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        band.SetOnApplyWindowInsetsListener(new BarsListener());
+        return band;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("android35.0")]
+    private sealed class BarsListener : Java.Lang.Object, View.IOnApplyWindowInsetsListener
+    {
+        public WindowInsets OnApplyWindowInsets(View view, WindowInsets insets)
+        {
+            var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+            var keyboard = insets.GetInsets(WindowInsets.Type.Ime());
+            view.SetPadding(bars.Left, bars.Top, bars.Right, Math.Max(bars.Bottom, keyboard.Bottom));
+            return WindowInsets.Consumed!;
+        }
+    }
+
     public static int Dp(Context context, float dp) =>
         (int)Math.Round(TypedValue.ApplyDimension(ComplexUnitType.Dip, dp, context.Resources!.DisplayMetrics));
 
@@ -97,7 +141,7 @@ internal static class Ui
 
     /// <summary>
     /// Primary: Ink1 fill with a Pane label, one per screen. Secondary: the button surface with its soft edge. Quiet: a
-    /// label only. All are 52 dp tall, for a finger in a moving car.
+    /// label only. All are 52 dp tall and at least as wide, for a finger in a moving car.
     /// </summary>
     public static Button Button(Context context, string text, Action onClick, ButtonKind kind = ButtonKind.Secondary)
     {
@@ -110,7 +154,9 @@ internal static class Ui
         button.SetMinimumHeight(Dp(context, 52));
         button.SetMinWidth(Dp(context, 52));
         button.SetMinimumWidth(Dp(context, 52));
-        button.SetPadding(Dp(context, 18), 0, Dp(context, 18), 0);
+        // Narrow, a little less padding beside the label, so a row of buttons fits a phone; the height stays.
+        var side = Narrow(context) ? 12 : 18;
+        button.SetPadding(Dp(context, side), 0, Dp(context, side), 0);
         Style(context, button, kind);
         button.Click += (_, _) => onClick();
         return button;
@@ -185,6 +231,14 @@ internal static class Ui
         input.ImeOptions = global::Android.Views.InputMethods.ImeAction.Done;
         input.SetSingleLine(true);
         return input;
+    }
+
+    /// <summary>A field made for a phone's tight line: a little less text size and side padding, the height unchanged.</summary>
+    public static EditText Compact(Context context, EditText field)
+    {
+        field.SetTextSize(ComplexUnitType.Sp, 16);
+        field.SetPadding(Dp(context, 8), 0, Dp(context, 8), 0);
+        return field;
     }
 
     /// <summary>A text field for a name: Pane fill, Edge boundary, radius 8.</summary>

@@ -26,7 +26,11 @@ internal sealed class TuningPage
     private readonly Handler _ui = new(Looper.MainLooper!);
     private readonly Picker _picker;
     private readonly TextView _state, _selection, _problem, _unavailable, _axes, _memory, _live, _unsent;
-    private readonly View _problemBanner, _unsentBanner, _bar, _browse, _tools, _footer, _stage, _chip;
+    private readonly View _problemBanner, _unsentBanner, _bar, _footer, _stage, _chip;
+    private readonly LinearLayout _history;
+    private readonly List<View> _browseParts = new(), _toolParts = new();
+    private LinearLayout? _historyInline, _historyBelow;
+    private View? _toolsBelow;
     private readonly MapChartView _chart;
     private bool _asChart;
     private readonly Button _send, _more, _down, _up, _set, _add, _scale, _all;
@@ -46,29 +50,18 @@ internal sealed class TuningPage
         var root = Ui.Column(c);
         root.SetBackgroundColor(Ui.Pane);
 
-        var bar = Ui.Row(c);
-        bar.SetPadding(Ui.Dp(c, 16), Ui.Dp(c, 10), Ui.Dp(c, 16), 0);
-
-        // With nothing selected: the map, its state, the Live settings switch, More.
-        var browse = Ui.Row(c);
+        // The controls are made first, then placed for the screen's width (Arrange).
         _picker = new Picker(activity, "Live map", _ => { }, () => MapChooser.Show(activity, _maps, Open));
         _picker.Button.ContentDescription = "Choose the live map";
-        browse.AddView(_picker.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 14) });
         _state = Ui.Text(c, string.Empty, 14, Ui.Ink2);
         _state.SetSingleLine(true);
-        browse.AddView(_state, Ui.Wrap(c, 14));
+        _state.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
         _ab = Ui.Toggle(c, "Live settings");
         _ab.CheckedChange += (_, e) => { if (!_syncing) Run(() => _maps.SetOnAsync(e.IsChecked)); };
-        browse.AddView(_ab, Ui.Wrap(c, 10));
         _more = Ui.Button(c, "More", ShowMore, Ui.ButtonKind.Quiet);
         _more.ContentDescription = "More actions for this map and the ECU";
-        browse.AddView(_more, Ui.Wrap(c, 6));
-        _browse = browse;
-        bar.AddView(browse, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
 
         // With cells selected: what is selected (its cross ends the editing), then the edits.
-        var tools = Ui.Row(c);
-        tools.Visibility = ViewStates.Gone;
         var chip = Ui.Row(c);
         chip.Clickable = true;
         chip.Focusable = true;
@@ -84,40 +77,31 @@ internal sealed class TuningPage
         _selection.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
         chip.AddView(_selection, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
         _chip = chip;
-        tools.AddView(chip, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 10) });
         _down = Step(c, "−", "Lower the selected cells one step", -1);
-        tools.AddView(_down, Ui.Sized(c, 52, 52, 6));
         _up = Step(c, "+", "Raise the selected cells one step", 1);
-        tools.AddView(_up, Ui.Sized(c, 52, 52, 12));
         _input = Ui.NumberField(c, signed: true);
         _input.Hint = "Value";
         _input.EditorAction += (_, e) => { if (e.ActionId == ImeAction.Done) Typed(_maps.Set); };
-        tools.AddView(_input, Ui.Sized(c, 92, 52, 6));
         _set = Ui.Button(c, "Set", () => Typed(_maps.Set));
-        tools.AddView(_set, Ui.Wrap(c, 6));
         _add = Ui.Button(c, "Add", () => Typed(_maps.Add));
-        tools.AddView(_add, Ui.Wrap(c, 6));
         _scale = Ui.Button(c, "Scale %", () => Typed(_maps.Scale));
         _scale.ContentDescription = "Scale the selected cells by the typed percentage";
-        tools.AddView(_scale, Ui.Wrap(c, 12));
         _range = Ui.Toggle(c, "Range");
         _range.ContentDescription = "Range: the next tap selects from the first cell to the tapped one";
-        tools.AddView(_range, Ui.Wrap(c, 4));
         _all = Ui.Button(c, "All", () => _grid!.SelectAll(), Ui.ButtonKind.Quiet);
         _all.ContentDescription = "Select every cell";
-        tools.AddView(_all, Ui.Wrap(c, 6));
-        _tools = tools;
-        bar.AddView(tools, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
 
         // In both: Undo, Redo, Send.
         _undo = HistoryButton(c, Resource.Drawable.ic_undo, "Undo", () => { _maps.Undo(); Refresh(); });
-        bar.AddView(_undo, Ui.Sized(c, 52, 52, 6));
         _redo = HistoryButton(c, Resource.Drawable.ic_redo, "Redo", () => { _maps.Redo(); Refresh(); });
-        bar.AddView(_redo, Ui.Sized(c, 52, 52, 10));
         _send = Ui.Button(c, "Send to the car", () => Run(() => _maps.SendAsync()), Ui.ButtonKind.Primary);
-        bar.AddView(_send, Ui.Wrap(c));
-        _bar = bar;
-        root.AddView(bar, Ui.Full(c));
+        _history = Ui.Row(c);
+        _history.AddView(_undo, Ui.Sized(c, 52, 52, 6));
+        _history.AddView(_redo, Ui.Sized(c, 52, 52, 10));
+        _history.AddView(_send, Ui.Wrap(c));
+
+        _bar = Arrange(c);
+        root.AddView(_bar, Ui.Full(c));
 
         var (banner, bannerText) = Ui.Banner(c, warning: true);
         _problemBanner = banner;
@@ -153,21 +137,26 @@ internal sealed class TuningPage
         _stage = stage;
         root.AddView(stage, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1)
         {
-            LeftMargin = Ui.Dp(c, 8), RightMargin = Ui.Dp(c, 16), TopMargin = Ui.Dp(c, 6),
+            LeftMargin = Ui.Dp(c, Ui.Narrow(c) ? 4 : 8), RightMargin = Ui.Dp(c, Ui.Narrow(c) ? 4 : 16), TopMargin = Ui.Dp(c, 6),
         });
 
-        var footer = Ui.Row(c);
-        footer.SetPadding(Ui.Dp(c, 16), Ui.Dp(c, 6), Ui.Dp(c, 16), Ui.Dp(c, 8));
+        // Narrow, the axes take a line of their own over the engine's position and the room left.
+        var narrow = Ui.Narrow(c);
+        var footer = narrow ? Ui.Column(c) : Ui.Row(c);
+        var side = narrow ? 12 : 16;
+        footer.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 6), Ui.Dp(c, side), Ui.Dp(c, 8));
         _axes = Ui.Text(c, string.Empty, 13, Ui.Ink2);
         _axes.SetSingleLine(true);
         _axes.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
-        footer.AddView(_axes, Ui.Wrap(c, 20));
+        footer.AddView(_axes, narrow ? Ui.Full(c) : Ui.Wrap(c, 20));
+        var position = narrow ? Ui.Row(c) : footer;
         // The engine's position in words, so it never rests on the orange mark alone.
         _live = Ui.Number(c, string.Empty, 13, Ui.Ink2);
         _live.Ellipsize = global::Android.Text.TextUtils.TruncateAt.End;
-        footer.AddView(_live, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 12) });
+        position.AddView(_live, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 12) });
         _memory = Ui.Number(c, string.Empty, 13, Ui.Ink2);
-        footer.AddView(_memory, Ui.Wrap(c));
+        position.AddView(_memory, Ui.Wrap(c));
+        if (narrow) footer.AddView(position, Ui.Full(c, 4));
         _footer = footer;
         root.AddView(footer, Ui.Full(c));
 
@@ -305,8 +294,9 @@ internal sealed class TuningPage
         var can = live && range is not null && !_busy;
         // The row edits while cells are selected, and shows the map's controls again once the selection is closed.
         var editing = live && range is not null;
-        _tools.Visibility = editing ? ViewStates.Visible : ViewStates.Gone;
-        _browse.Visibility = editing ? ViewStates.Gone : ViewStates.Visible;
+        foreach (var part in _toolParts) part.Visibility = editing ? ViewStates.Visible : ViewStates.Gone;
+        foreach (var part in _browseParts) part.Visibility = editing ? ViewStates.Gone : ViewStates.Visible;
+        PlaceHistory(editing);
         var sendText = editing ? "Send" : "Send to the car";
         if (_send.Text != sendText) _send.Text = sendText;
         _chip.Enabled = !_busy;
@@ -319,6 +309,8 @@ internal sealed class TuningPage
 
         string text;
         if (!live || range is not { } r) text = string.Empty;
+        // Range mode without its switch on screen (narrow): the chip says what the next tap does.
+        else if (_range.Checked && _range.Parent is null) text = "Range: tap the far corner";
         else if (r.Rows * r.Cols > 1) text = $"{r.Rows} × {r.Cols} cells";
         else
         {
@@ -329,6 +321,123 @@ internal sealed class TuningPage
         }
         if (_selection.Text != text) _selection.Text = text;
         if (_asChart) _chart.Show(live ? _maps.Values : null, _maps.FlashRaw, _maps.AxesRead, range);
+    }
+
+    /// <summary>
+    /// Places the controls for the screen's width. Wide (the head unit): one row, the map's controls or the edits, then
+    /// Undo, Redo and Send. In between (a phone on its side, where height is short): the same row while browsing; once
+    /// cells are selected the edits keep the row and Range, All, Undo, Redo and Send take a second one. Narrow (a phone
+    /// held upright): the map and More, then its state and the Live settings switch, then Undo, Redo and Send; with
+    /// cells selected, the selection and the steps, then the typed edits, then the selection's More (which holds Range
+    /// and All there, so the line fits a 360 dp phone with large text) beside Undo, Redo and Send.
+    /// </summary>
+    private LinearLayout Arrange(Context c)
+    {
+        var bar = Ui.Column(c);
+        var side = Ui.Narrow(c) ? 8 : 16;
+        bar.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 10), Ui.Dp(c, side), 0);
+        LinearLayout Line(float topDp = 0)
+        {
+            var line = Ui.Row(c);
+            bar.AddView(line, Ui.Full(c, topDp));
+            return line;
+        }
+        LinearLayout Part(LinearLayout line, bool tools, float weight = 1)
+        {
+            var part = Ui.Row(c);
+            line.AddView(part, weight > 0 ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, weight) : Ui.Wrap(c));
+            (tools ? _toolParts : _browseParts).Add(part);
+            return part;
+        }
+        var chipPlace = new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 10) };
+
+        if (Ui.Narrow(c))
+        {
+            var first = Line();
+            var map = Part(first, tools: false);
+            map.AddView(_picker.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 6) });
+            map.AddView(_more, Ui.Wrap(c));
+            var selection = Part(first, tools: true);
+            selection.AddView(_chip, chipPlace);
+            selection.AddView(_down, Ui.Sized(c, 52, 52, 6));
+            selection.AddView(_up, Ui.Sized(c, 52, 52));
+
+            var second = Line(8);
+            var state = Part(second, tools: false);
+            state.AddView(_state, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 10) });
+            state.AddView(_ab, Ui.Wrap(c));
+            var typed = Part(second, tools: true);
+            typed.AddView(_input, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 6) });
+            typed.AddView(_set, Ui.Wrap(c, 6));
+            typed.AddView(_add, Ui.Wrap(c, 6));
+            typed.AddView(_scale, Ui.Wrap(c));
+
+            var third = Line(8);
+            var range = Part(third, tools: true, weight: 0);
+            // The selection's own More: Range, Select every cell, Interpolate, Smooth and Copy.
+            var more = Ui.Button(c, "More", ShowMore, Ui.ButtonKind.Quiet);
+            more.ContentDescription = "More actions for the selected cells";
+            range.AddView(more, Ui.Wrap(c, 2));
+            third.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+            third.AddView(_history, Ui.Wrap(c));
+            return bar;
+        }
+
+        var row = Line();
+        var browse = Part(row, tools: false);
+        if (Ui.Wide(c))
+        {
+            browse.AddView(_picker.Button, new LinearLayout.LayoutParams(0, Ui.Dp(c, 52), 1) { MarginEnd = Ui.Dp(c, 14) });
+            browse.AddView(_state, Ui.Wrap(c, 14));
+        }
+        else
+        {
+            // In between, the state is a caption under the map, so the map's name keeps its room with large text.
+            var named = Ui.Column(c);
+            named.AddView(_picker.Button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 52)));
+            _state.SetTextSize(global::Android.Util.ComplexUnitType.Sp, 13);
+            named.AddView(_state, Ui.Full(c, 2));
+            browse.AddView(named, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1) { MarginEnd = Ui.Dp(c, 12) });
+        }
+        browse.AddView(_ab, Ui.Wrap(c, 10));
+        browse.AddView(_more, Ui.Wrap(c, 6));
+        var tools = Part(row, tools: true);
+        tools.AddView(_chip, chipPlace);
+        tools.AddView(_down, Ui.Sized(c, 52, 52, 6));
+        tools.AddView(_up, Ui.Sized(c, 52, 52, 12));
+        tools.AddView(_input, Ui.Sized(c, 92, 52, 6));
+        tools.AddView(_set, Ui.Wrap(c, 6));
+        tools.AddView(_add, Ui.Wrap(c, 6));
+        tools.AddView(_scale, Ui.Wrap(c, 12));
+        if (Ui.Wide(c))
+        {
+            tools.AddView(_range, Ui.Wrap(c, 4));
+            tools.AddView(_all, Ui.Wrap(c, 6));
+            row.AddView(_history, Ui.Wrap(c));
+            return bar;
+        }
+        // In between: the history sits at the row's end while browsing and moves under the edits (PlaceHistory).
+        _historyInline = Ui.Row(c);
+        row.AddView(_historyInline, Ui.Wrap(c));
+        var below = Line(8);
+        below.AddView(_range, Ui.Wrap(c, 4));
+        below.AddView(_all, Ui.Wrap(c, 6));
+        below.AddView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        _historyBelow = Ui.Row(c);
+        below.AddView(_historyBelow, Ui.Wrap(c));
+        _toolsBelow = below;
+        return bar;
+    }
+
+    /// <summary>In between widths: Undo, Redo and Send at the row's end while browsing, on the second row while editing.</summary>
+    private void PlaceHistory(bool editing)
+    {
+        if (_historyInline is null || _historyBelow is null || _toolsBelow is null) return;
+        var target = editing ? _historyBelow : _historyInline;
+        _toolsBelow.Visibility = editing ? ViewStates.Visible : ViewStates.Gone;
+        if (_history.Parent == target) return;
+        (_history.Parent as ViewGroup)?.RemoveView(_history);
+        target.AddView(_history, Ui.Wrap(_activity));
     }
 
     /// <summary>Undo or Redo as a 52 dp icon on the secondary surface; the icon dims when the button is off.</summary>
@@ -375,6 +484,11 @@ internal sealed class TuningPage
             actions.Add(("Interpolate the selected cells", () => Edit(_maps.Interpolate)));
             actions.Add(("Smooth the selected cells", () => Edit(_maps.Smooth)));
         }
+        // Narrow, Range and All have no place on screen: they are here.
+        if (_grid.Selection is not null && _range.Parent is null)
+            actions.Add((_range.Checked ? "Stop selecting a range" : "Select a range: tap the far corner next", () => { _range.Checked = !_range.Checked; ShowSelection(); }));
+        if (_grid.Selection is not null && _all.Parent is null)
+            actions.Add(("Select every cell", () => _grid.SelectAll()));
         if (_grid.Selection is { } cells)
         {
             actions.Add((cells.Rows * cells.Cols > 1 ? "Copy the selected cells" : "Copy the selected cell", () => Copy(cells)));

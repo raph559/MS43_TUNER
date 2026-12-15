@@ -25,6 +25,7 @@ internal sealed class OverlayWindow
     private readonly Handler _main = new(Looper.MainLooper!);
     private LinearLayout? _view;
     private WindowManagerLayoutParams? _params;
+    private float _valueSp = 26;
     private TextView? _warning;
     private readonly List<(TextView Value, TextView Unit)> _cells = new();
     private string? _builtFor;
@@ -57,7 +58,8 @@ internal sealed class OverlayWindow
         }
 
         var ids = _app.Settings.OverlayChannels;
-        var key = string.Join(',', ids) + (Ui.IsDay ? "|day" : "|night");
+        // Built again when the readings, the theme or the screen's shape change (a phone turned upright).
+        var key = string.Join(',', ids) + (Ui.IsDay ? "|day" : "|night") + (Ui.Narrow(_context) ? "|narrow" : "|wide");
         if (_view is null || key != _builtFor) Build(key);
         Refresh();
         if (!_ticking)
@@ -84,27 +86,36 @@ internal sealed class OverlayWindow
         column.SetPadding(Ui.Dp(c, 6), Ui.Dp(c, 6), Ui.Dp(c, 6), Ui.Dp(c, 6));
         column.ContentDescription = "MS43 Tuner readings. Tap to open the app.";
 
-        var row = Ui.Row(c);
+        // A narrow screen (a phone held upright) takes the readings two to a line, in tighter cells, so four fit.
+        var narrow = Ui.Narrow(c);
+        _valueSp = narrow ? 22 : 26;
+        var perLine = narrow && content.Cells.Count > 2 ? 2 : Math.Max(1, content.Cells.Count);
+        LinearLayout? row = null;
         _cells.Clear();
         for (var i = 0; i < content.Cells.Count; i++)
         {
-            if (i > 0) row.AddView(Ui.Rule(c, vertical: true), new LinearLayout.LayoutParams(Math.Max(1, Ui.Dp(c, 1)), Ui.Dp(c, 40)));
+            if (i % perLine == 0)
+            {
+                row = Ui.Row(c);
+                column.AddView(row, Ui.Wrap(c, 0, i == 0 ? 0 : 4));
+            }
+            else row!.AddView(Ui.Rule(c, vertical: true), new LinearLayout.LayoutParams(Math.Max(1, Ui.Dp(c, 1)), Ui.Dp(c, 40)));
             var cell = Ui.Column(c);
-            cell.SetPadding(Ui.Dp(c, 12), Ui.Dp(c, 2), Ui.Dp(c, 12), Ui.Dp(c, 2));
-            cell.SetMinimumWidth(Ui.Dp(c, 92));
+            var side = narrow ? 8 : 12;
+            cell.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 2), Ui.Dp(c, side), Ui.Dp(c, 2));
+            cell.SetMinimumWidth(Ui.Dp(c, narrow ? 76 : 92));
             cell.AddView(Ui.Text(c, content.Cells[i].Title, 12, Ui.Ink2));
             var line = Ui.Row(c);
             line.SetGravity(GravityFlags.Bottom);
-            var value = Ui.Number(c, "n/a", 26, Ui.Ink1);
+            var value = Ui.Number(c, "n/a", _valueSp, Ui.Ink1);
             line.AddView(value, Ui.Wrap(c, 4));
             var unit = Ui.Text(c, content.Cells[i].Unit, 12, Ui.Ink3);
             unit.SetPadding(0, 0, 0, Ui.Dp(c, 4));
             line.AddView(unit, Ui.Wrap(c));
             cell.AddView(line);
-            row.AddView(cell, Ui.Wrap(c));
+            row!.AddView(cell, Ui.Wrap(c));
             _cells.Add((value, unit));
         }
-        column.AddView(row, Ui.Wrap(c));
         _warning = Ui.Text(c, string.Empty, 13, Ui.Warn, bold: true);
         _warning.SetPadding(Ui.Dp(c, 12), Ui.Dp(c, 4), Ui.Dp(c, 12), Ui.Dp(c, 2));
         _warning.Visibility = ViewStates.Gone;
@@ -116,7 +127,7 @@ internal sealed class OverlayWindow
         {
             Gravity = GravityFlags.Top | GravityFlags.Start,
             // By default at the top right, under the head unit's status bar.
-            X = _app.Settings.OverlayX ?? Math.Max(0, metrics.WidthPixels - Ui.Dp(c, 12 + 12 + 116 * content.Cells.Count)),
+            X = _app.Settings.OverlayX ?? Math.Max(0, metrics.WidthPixels - Ui.Dp(c, 12 + 12 + (narrow ? 100 : 116) * perLine)),
             Y = _app.Settings.OverlayY ?? Ui.Dp(c, 34),
         };
         Touch(column);
@@ -124,6 +135,17 @@ internal sealed class OverlayWindow
         {
             _windows.AddView(column, _params);
             _view = column;
+            // A place saved on a wider screen (before a turn of the phone) comes back inside this one.
+            column.Post(() =>
+            {
+                if (_view != column || _params is null) return;
+                var screen = c.Resources!.DisplayMetrics!;
+                var x = Math.Clamp(_params.X, 0, Math.Max(0, screen.WidthPixels - column.Width));
+                var y = Math.Clamp(_params.Y, 0, Math.Max(0, screen.HeightPixels - column.Height));
+                if (x == _params.X && y == _params.Y) return;
+                (_params.X, _params.Y) = (x, y);
+                try { _windows.UpdateViewLayout(column, _params); } catch (Java.Lang.Exception) { }
+            });
         }
         catch (Java.Lang.Exception)
         {
@@ -145,7 +167,7 @@ internal sealed class OverlayWindow
             if (value.Text != cell.Value) value.Text = cell.Value;
             var none = cell.Value == "n/a";
             value.Typeface = none ? Ui.UiFace : cell.Breach && live ? Ui.DataBold : Ui.Data;
-            value.SetTextSize(global::Android.Util.ComplexUnitType.Sp, none ? 16 : 26);
+            value.SetTextSize(global::Android.Util.ComplexUnitType.Sp, none ? 16 : _valueSp);
             value.SetTextColor(none || !live ? Ui.Ink3 : cell.Breach ? Ui.Warn : cell.Near ? Ui.Caution : Ui.Ink1);
         }
 

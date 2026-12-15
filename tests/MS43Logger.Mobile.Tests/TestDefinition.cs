@@ -2,15 +2,17 @@ namespace MS43Logger.Mobile.Tests;
 
 internal static class TestDefinition
 {
-    public static string? Path => Environment.GetEnvironmentVariable("MS43_XDF");
-    public static Core.Tuning.XdfDefinition Load() => MobileDefinition.Load(Path!);
+    /// <summary>The reference XDF's path from MS43_XDF; without it, <see cref="Load"/> takes the copy a lab build carries.</summary>
+    public static string? Path => Environment.GetEnvironmentVariable("MS43_XDF") is { Length: > 0 } path ? path : null;
+    public static bool Available => Path is not null || MobileDefinition.Bundled() is not null;
+    public static Core.Tuning.XdfDefinition Load() => Path is { } path ? MobileDefinition.Load(path) : FunController.LoadBundledXdf();
 }
 
 public sealed class XdfFactAttribute : FactAttribute
 {
     public XdfFactAttribute()
     {
-        if (string.IsNullOrEmpty(TestDefinition.Path)) Skip = "Set MS43_XDF to the reference XDF.";
+        if (!TestDefinition.Available) Skip = "Set MS43_XDF to the reference XDF.";
     }
 }
 
@@ -18,7 +20,7 @@ public sealed class XdfTheoryAttribute : TheoryAttribute
 {
     public XdfTheoryAttribute()
     {
-        if (string.IsNullOrEmpty(TestDefinition.Path)) Skip = "Set MS43_XDF to the reference XDF.";
+        if (!TestDefinition.Available) Skip = "Set MS43_XDF to the reference XDF.";
     }
 }
 

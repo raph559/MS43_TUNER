@@ -32,8 +32,9 @@ FaultImage.Put(image, (3, 0x21, 4), (7, 0xE4, 12));
 var ecu = new FakeOverlayEcu(image) { Running = true };
 const int PerSecond = 25;
 var frames = Enumerable.Range(0, 20 * PerSecond).Select(i => Frame(i / (double)PerSecond)).ToArray();
-var xdf = MobileDefinition.Load(Environment.GetEnvironmentVariable("MS43_XDF")
-    ?? throw new InvalidOperationException("Set MS43_XDF to the reference MS43X001 XDF."));
+var xdf = Environment.GetEnvironmentVariable("MS43_XDF") is { Length: > 0 } xdfPath
+    ? MobileDefinition.Load(xdfPath)
+    : FunController.LoadBundledXdf();
 byte reads = 0;
 var clock = Stopwatch.StartNew();
 

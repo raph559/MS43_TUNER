@@ -42,7 +42,7 @@ public sealed class CurrentOverlayTests
 
     public static TheoryData<int, int> OlderOverlays => new()
     {
-        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 1 }, { 12, 0 }, { 10, 6 },
+        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 2 }, { 12, 0 }, { 10, 6 },
     };
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed class CurrentOverlayTests
         var ecu = Ecu(); ecu.HeaderVersion = version; ecu.Minor = minor;
         var client = new OverlayClient(ecu); var detection = client.Detect();
         Assert.Contains($"overlay V{(minor == 0 ? version.ToString() : $"{version}.{minor}")}", detection.Problem);
-        Assert.Contains("V10.4, V10.5 or V11 only", detection.Problem);
+        Assert.Contains("firmware 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
         Assert.Empty(detection.Flash);
         Assert.Null(detection.Catalogue);
         Assert.Throws<InvalidOperationException>(() => client.Status());
@@ -97,6 +97,206 @@ public sealed class CurrentOverlayTests
         ecu.HeaderVersion = 10;
         Assert.Throws<InvalidDataException>(() => client.Status());
         Assert.All(ecu.Requests, packet => Assert.True(packet[0] == 0x06 || packet.SequenceEqual(OverlayContract.Status())));
+    }
+
+    [Fact]
+    public void V111KeepsTwoVesLiveSideBySide()
+    {
+        var ecu = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        Assert.Null(detection.Problem);
+        Assert.Equal(OverlayLayout.V111, client.Layout);
+        Assert.Equal(1264, client.Status().FreeBytes);
+        foreach (var id in new[] { 149, 150 })
+        {
+            var bytes = WithSquares(detection.Flash[id], id, 0, 1, 2, 3, 4, 5, 6, 7, 8);     // nine squares: the full copy
+            Assert.Equal(new SendResult(null, null), client.Send(id, bytes, detection.Flash[id], client.Status()));
+            Assert.Equal(bytes, client.ReadCopy(id, client.Status().Tables[id]));
+        }
+        var status = client.Status();
+        Assert.Equal(OverlayLayout.V111, status.Layout);
+        Assert.Equal(1264 - 1024, status.FreeBytes);
+        Assert.Equal(new[] { 0, 512 }, new[] { status.Tables[149].Offset, status.Tables[150].Offset }.Order());
+        Assert.Null(OverlayMemory.Place(143, status));
+        Assert.NotNull(OverlayMemory.Place(3, status));                                   // a VANOS map still fits in B
+    }
+
+    static byte[] WithSquares(byte[] ve, int seed, params int[] squares)
+    {
+        var copy = ve.ToArray(); var random = new Random(seed);
+        foreach (var square in squares)
+            for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 4; c++)
+            {
+                var cell = ((square >> 2) * 4 + r) * 16 + (square & 3) * 4 + c;
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(copy.AsSpan(2 * cell), (ushort)random.Next(0, 0x1200));
+            }
+        return copy;
+    }
+
+    [Fact]
+    public void Fw04PutsASmallVeEditInItsZoneAndALargeOneInItsFullCopy()
+    {
+        var ecu = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        Assert.Null(detection.Problem);
+        Assert.Equal(183, detection.Catalogue!.Count);
+        var flash = detection.Flash[150];
+        var z2 = OverlayZones.ZoneId(150, 0);
+        var z8 = OverlayZones.ZoneId(150, 3);
+        var small = WithSquares(flash, 1, 0, 5);
+        Assert.Equal(new SendResult(null, null), client.Send(150, small, flash, client.Status()));
+        var status = client.Status();
+        Assert.Equal(OverlayState.On, status.Tables[z2].State);
+        Assert.True(status.Tables[150].ViaZone);
+        Assert.Equal(z2, status.Tables[150].ZoneId);
+        Assert.Equal(OverlayState.On, status.Tables[150].State);
+        Assert.Equal(OverlayContract.Crc32(small), status.Tables[150].ContentCrc32);
+        Assert.Equal(1264 - 80, status.FreeBytes);
+        Assert.Equal(small, client.ReadCopy(150, status.Tables[150]));
+
+        // Two squares still: the 2-slot zone stays in place, its slots patched.
+        var stillTwo = WithSquares(flash, 11, 5, 12);
+        Assert.Equal(new SendResult(null, null), client.Send(150, stillTwo, flash, client.Status()));
+        status = client.Status();
+        Assert.Equal(z2, status.Tables[150].ZoneId);
+        Assert.Equal(stillTwo, client.ReadCopy(150, status.Tables[150]));
+
+        // Eight squares: promotes live to the 8-square zone (272 B) and frees the 2-square zone.
+        var more = WithSquares(flash, 2, 5, 6, 9, 10, 12, 13, 14, 15);
+        Assert.Equal(new SendResult(null, null), client.Send(150, more, flash, client.Status()));
+        status = client.Status();
+        Assert.Equal(OverlayState.Free, status.Tables[z2].State);
+        Assert.Equal(OverlayState.On, status.Tables[z8].State);
+        Assert.True(status.Tables[150].ViaZone);
+        Assert.Equal(z8, status.Tables[150].ZoneId);
+        Assert.Equal(1264 - 272, status.FreeBytes);
+        Assert.Equal(more, client.ReadCopy(150, status.Tables[150]));
+
+        // Off and on through the VE reach the active 8-square zone.
+        Assert.Null(client.Off(150));
+        Assert.Equal(OverlayState.Ready, client.Status().Tables[z8].State);
+        Assert.Null(client.On(150, OverlayContract.Crc32(more)));
+        Assert.Equal(OverlayState.On, client.Status().Tables[z8].State);
+
+        // Nine squares need the full copy: it goes live, then the 8-square zone is freed.
+        var large = WithSquares(flash, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8);
+        Assert.Equal(new SendResult(null, null), client.Send(150, large, flash, client.Status()));
+        status = client.Status();
+        Assert.Equal(OverlayState.Free, status.Tables[z8].State);
+        Assert.False(status.Tables[150].ViaZone);
+        Assert.Equal(OverlayState.On, status.Tables[150].State);
+        Assert.Equal(large, client.ReadCopy(150, status.Tables[150]));
+        Assert.Equal(1264 - 512, status.FreeBytes);
+    }
+
+    [Fact]
+    public void Fw04NeverTrustsALoadedZoneLeftByAnInterruptedSend()
+    {
+        var ecu = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        var flash = detection.Flash[150];
+        var z2 = OverlayZones.ZoneId(150, 0);
+        // What an interrupted send leaves: the 2-square zone loaded with flash bytes, never confirmed.
+        detection.Flash[z2].CopyTo(ecu.Copies, 0);
+        ecu.Entries[z2] = new OverlayEntry(OverlayState.Loaded, 0, 0, 0);
+        var copy = WithSquares(flash, 7, 1, 3);
+        Assert.Equal(new SendResult(null, null), client.Send(150, copy, flash, client.Status()));
+        var status = client.Status();
+        Assert.True(status.Tables[150].ViaZone);
+        Assert.Equal(z2, status.Tables[150].ZoneId);
+        Assert.Equal(copy, client.ReadCopy(150, status.Tables[150]));
+    }
+
+    [Fact]
+    public void Fw04SwitchesTheZoneRightAfterASendWithoutAnotherStatus()
+    {
+        var ecu = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var flash = client.Detect().Flash[150];
+        Assert.Equal(new SendResult(null, null), client.Send(150, WithSquares(flash, 8, 2), flash, client.Status()));
+        Assert.Null(client.Off(150));
+        Assert.Equal(OverlayState.Ready, ecu.Entries[OverlayZones.ZoneId(150, 0)].State);
+        Assert.Equal(OverlayState.Free, ecu.Entries[150].State);
+    }
+
+    [Fact]
+    public void FullVeWriteSplitsIntoAtMost64ByteChunks()
+    {
+        var ecu = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var flash = client.Detect().Flash[150];
+        var edited = flash.Select(b => (byte)(b ^ 0xFF)).ToArray();
+        Assert.Equal(new SendResult(null, null), client.Send(150, edited, flash, client.Status()));
+        var writes = ecu.Requests.Where(r => r.Length > 13 && r[0] == 0x6D && r[1] == 0x02 && r[10] == 150).ToList();
+        Assert.Equal(8, writes.Count);
+        Assert.All(writes, w => Assert.InRange(w.Length - 13, 1, OverlayProtocol.MostWrite));
+        var status = client.Status();
+        Assert.Equal(OverlayState.On, status.Tables[150].State);
+        Assert.Equal(edited, client.ReadCopy(150, status.Tables[150]));
+    }
+
+    [Fact]
+    public void Fw04FitsFiveZonedVesAllEightSmallAndRefusesResizeSafely()
+    {
+        // 5 zoned VEs (8+8+8+6+6) across Pool A and Pool B, 0 overflow, 32 B spare.
+        var ecu5 = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var c5 = new OverlayClient(ecu5);
+        var det5 = c5.Detect();
+        var plans = new[]
+        {
+            (Ve: 143, Squares: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }),
+            (Ve: 144, Squares: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }),
+            (Ve: 145, Squares: new[] { 0, 1, 2, 3, 4, 5, 6, 7 }),
+            (Ve: 146, Squares: new[] { 0, 1, 2, 3, 4, 5 }),
+            (Ve: 147, Squares: new[] { 0, 1, 2, 3, 4, 5 }),
+        };
+        foreach (var p in plans)
+        {
+            var flash = det5.Flash[p.Ve];
+            Assert.Equal(new SendResult(null, null), c5.Send(p.Ve, WithSquares(flash, p.Ve, p.Squares), flash, c5.Status()));
+        }
+        var s5 = c5.Status();
+        Assert.All(plans, p => Assert.True(s5.Tables[p.Ve].ViaZone));
+        Assert.Equal(32, s5.FreeBytes);
+
+        // All 8 VEs simultaneously in 4-square (144 B) zones with 3 overflow records + 24 B lookup index.
+        var ecu8 = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var c8 = new OverlayClient(ecu8);
+        var det8 = c8.Detect();
+        for (var ve = 143; ve <= 150; ve++)
+        {
+            var flash = det8.Flash[ve];
+            var copy = WithSquares(flash, ve, 0, 5, 10, 15);
+            Assert.Equal(new SendResult(null, null), c8.Send(ve, copy, flash, c8.Status()));
+        }
+        var s8 = c8.Status();
+        Assert.All(Enumerable.Range(143, 8), ve => Assert.True(s8.Tables[ve].ViaZone));
+        Assert.Equal(1264 - 8 * 144 - 3 * 8 - 24, s8.FreeBytes);
+        for (var ve = 143; ve <= 150; ve++)
+            Assert.Equal(WithSquares(det8.Flash[ve], ve, 0, 5, 10, 15), c8.ReadCopy(ve, s8.Tables[ve]));
+
+        // Refusal on resize when RAM cannot fit: full 512 B promotion fails with Overlap and keeps the 80 B zone On!
+        var ecuRefuse = FakeOverlayEcu.V111(FakeOverlayEcu.CurrentImage());
+        var cRefuse = new OverlayClient(ecuRefuse);
+        var detR = cRefuse.Detect();
+        foreach (var id in new[] { 0, 42 })                                              // 640 B in A (two IGN maps), 396 B left in A
+            Assert.Equal(new SendResult(null, null), cRefuse.Send(id, detR.Flash[id], detR.Flash[id], cRefuse.Status()));
+        var ve8Flash = detR.Flash[150];
+        var smallVe8 = WithSquares(ve8Flash, 77, 0);
+        Assert.Equal(new SendResult(null, null), cRefuse.Send(150, smallVe8, ve8Flash, cRefuse.Status()));
+        var beforeRefuse = cRefuse.Status();
+        Assert.True(beforeRefuse.Tables[150].ViaZone);
+        var z2Id = beforeRefuse.Tables[150].ZoneId;
+        var refused = cRefuse.Send(150, WithSquares(ve8Flash, 78, 0, 1, 2, 3, 4, 5, 6, 7, 8), ve8Flash, beforeRefuse);
+        Assert.Equal(OverlayReason.Overlap, refused.Refused);
+        Assert.NotNull(refused.FreeFirst);
+        var afterRefuse = cRefuse.Status();
+        Assert.Equal(OverlayState.On, afterRefuse.Tables[z2Id].State);
+        Assert.Equal(smallVe8, cRefuse.ReadCopy(150, afterRefuse.Tables[150]));
     }
 
     [Fact]
@@ -132,7 +332,8 @@ public sealed class CurrentOverlayTests
         image[0x4B549] = 2; Assert.False(OverlayV10.IsCurrent(image));
         image[0x4B548] = 9; image[0x4B549] = 0; Assert.False(OverlayV10.IsCurrent(image));
         image[0x4B548] = 11; Assert.True(OverlayProtocol.IsCurrent(image));
-        image[0x4B549] = 1; Assert.False(OverlayProtocol.IsCurrent(image));
+        image[0x4B549] = 1; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.1
+        image[0x4B549] = 2; Assert.False(OverlayProtocol.IsCurrent(image));
     }
 
     [Fact]

@@ -6,12 +6,12 @@ using MS43Logger.Mobile;
 namespace MS43Logger.Mobile.Tests;
 
 /// <summary>
-/// The head unit's Live tuning tab against the V10.4 test ECU: the maps come from the ECU's flash and the reference XDF,
+/// The head unit's Live tuning tab against the V10.4 test ECU: the maps come from the ECU's flash and the bundled XDF,
 /// edits stay on the page until Send, and the switch, Free, all off and Revert all do what the PC's do.
 /// </summary>
 public sealed class LiveMapsControllerTests
 {
-    private static readonly Lazy<XdfDefinition> Xdf = new(TestDefinition.Load);
+    private static readonly Lazy<XdfDefinition> Xdf = new(FunController.LoadBundledXdf);
     private static readonly CellRange Corner = new(0, 0, 0, 0);
 
     private static async Task<(LiveMapsController Maps, FunController Fun, FakeOverlayEcu Ecu)> Connected()
@@ -25,8 +25,8 @@ public sealed class LiveMapsControllerTests
 
     private static int Mutations(FakeOverlayEcu ecu) => ecu.Requests.Count(r => r is [0x6D, var sub, ..] && sub is >= 1 and <= 9);
 
-    [XdfFact]
-    public void TheReferenceXdfDefinesTheCataloguesMaps()
+    [Fact]
+    public void TheBundledXdfDefinesTheCataloguesMaps()
     {
         var maps = new LiveMapsController(new FunController(Xdf.Value));
         var catalogue = OverlayCatalogue.Maps.Count(map => map.ScalarGroup is null && !map.Reserved);
@@ -42,7 +42,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(maps.Step(Corner, 1));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ReconnectingToV10DropsVeMapsAndClearsTheirAxes()
     {
         var fun = new FunController(Xdf.Value);
@@ -63,7 +63,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(maps.AxesRead);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AnEditStaysOnThePageUntilItIsSent()
     {
         var (maps, _, ecu) = await Connected();
@@ -95,7 +95,7 @@ public sealed class LiveMapsControllerTests
         Assert.Matches("^" + OverlayCatalogue.Maps[0].Key + "=v[0-9a-f]{8}$", tag);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AMapsBreakpointsAreReadFromTheEcuWhenItIsOpened()
     {
         // Breakpoints beside the first map, in the ECU only: the app has no bin to take them from.
@@ -125,7 +125,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(maps.HasUnsent(0));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheSwitchFreeAndRevertAllActOnTheEcu()
     {
         var (maps, _, ecu) = await Connected();
@@ -149,7 +149,7 @@ public sealed class LiveMapsControllerTests
         Assert.Equal(0, maps.LoadedCount);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task EditsAreUndoneAndAMapGoesBackToFlashed()
     {
         var (maps, _, _) = await Connected();
@@ -169,7 +169,7 @@ public sealed class LiveMapsControllerTests
         Assert.Equal(flashed[3, 3], maps.Values!.Raw[3, 3]);
     }
 
-    [XdfTheory]
+    [Theory]
     [InlineData("abc", "'abc' is not a number.")]
     [InlineData("", "Type a value first.")]
     public async Task ABadValueChangesNothing(string text, string problem)
@@ -181,7 +181,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(maps.HasUnsent(0));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AStoppedEngineIsSaidBeforeAnythingIsSent()
     {
         var (maps, fun, ecu) = await Connected();
@@ -196,7 +196,7 @@ public sealed class LiveMapsControllerTests
         Assert.Equal(0, Mutations(ecu));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AWordMapIsEditedAndSentAsWords()
     {
         var (maps, _, ecu) = await Connected();
@@ -212,7 +212,7 @@ public sealed class LiveMapsControllerTests
         Assert.Equal(before + 3, ecu.Copies[entry.Offset] | ecu.Copies[entry.Offset + 1] << 8);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheFunTabAndTheMapsShareOneSessionAndOneHistory()
     {
         var (maps, fun, ecu) = await Connected();
@@ -231,7 +231,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(fun.IsOn("pops"));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task KeptEditsComeBackAfterAKeyCycleAndAreSentAgain()
     {
         var folder = Path.Combine(Path.GetTempPath(), "ms43-kept-" + Guid.NewGuid().ToString("N"));
@@ -291,7 +291,7 @@ public sealed class LiveMapsControllerTests
         }
     }
 
-    [XdfFact]
+    [Fact]
     public async Task EditsKeptAgainstOtherFlashedBytesAreNotApplied()
     {
         var folder = Path.Combine(Path.GetTempPath(), "ms43-kept-" + Guid.NewGuid().ToString("N"));
@@ -321,7 +321,7 @@ public sealed class LiveMapsControllerTests
         }
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheAfrTargetMapReadsInAfrAndTakesLeanerAndRicherCells()
     {
         // The map's equation multiplies by the stoichiometric ratio, a constant elsewhere in the calibration
@@ -359,7 +359,7 @@ public sealed class LiveMapsControllerTests
         Assert.Equal(new byte[] { 166, 105 }, ecu.Copies.AsSpan(entry.Offset, 2).ToArray());
     }
 
-    [XdfFact]
+    [Fact]
     public async Task CellsAreCopiedAndPastedAsText()
     {
         var (maps, _, _) = await Connected();
@@ -382,7 +382,7 @@ public sealed class LiveMapsControllerTests
         Assert.False(maps.Paste(maps.Selected!.Rows - 1, maps.Selected.Cols - 1, copied));   // would run off the map
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ARestartedAppShowsTheMapTheEcuHolds()
     {
         var (maps, _, ecu) = await Connected();

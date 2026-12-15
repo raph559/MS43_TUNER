@@ -38,11 +38,11 @@ public sealed class CableWriteTests
         Assert.Throws<IOException>(() => CableWrite.Send(9, 500, (_, _, _) => -1, () => true, new CableCounters(), _ => { }));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AStoppedSessionStartsAgainOnTheSameLine()
     {
         var ecu = new FakeOverlayEcu(FakeOverlayEcu.CurrentImage());
-        var fun = new FunController(TestDefinition.Load()) { RetryAfterMilliseconds = 0 };
+        var fun = new FunController(FunController.LoadBundledXdf()) { RetryAfterMilliseconds = 0 };
         var restarted = 0;
         fun.SessionRestarted += (_, _) => restarted++;
         await fun.AttachAsync(ecu);
@@ -64,11 +64,11 @@ public sealed class CableWriteTests
         Assert.True(await fun.SendAsync("pops"), fun.Problem);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ADetectionThatDidNotFinishIsRunAgain()
     {
         var ecu = new FakeOverlayEcu(FakeOverlayEcu.CurrentImage());
-        var fun = new FunController(TestDefinition.Load()) { RetryAfterMilliseconds = 0 };
+        var fun = new FunController(FunController.LoadBundledXdf()) { RetryAfterMilliseconds = 0 };
         ecu.FailWhen = request => request is [0x06, ..] ? new TimeoutException("lost") : null;
         await fun.AttachAsync(ecu);
         Assert.False(fun.IsLive);

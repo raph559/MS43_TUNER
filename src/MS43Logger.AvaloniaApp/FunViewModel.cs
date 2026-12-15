@@ -140,7 +140,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         Mode = live ? FunMode.Live : bin is not null ? FunMode.Bin : FunMode.None;
         ModeText = Mode switch
         {
-            FunMode.Live => $"Car connected · editing live (overlay V{LiveTuning.OverlayLabel})",
+            FunMode.Live => $"Car connected · editing live ({LiveTuning.OverlayLabel})",
             FunMode.Bin => $"No car · editing the open bin {System.IO.Path.GetFileName(bin!.Path) ?? "(unsaved)"}"
                 + (LiveTuning.ReadOnlyReason is { } why && why != "Not connected." && why != "Open the car's bin on the Tune tab." ? $" · live unavailable: {why}" : string.Empty),
             _ => "Open the car's bin on the Tune tab.",
@@ -184,9 +184,9 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
             if (Mode == FunMode.Live) return $"The loaded XDF and the ECU's overlay do not agree on the {what} settings.";
             return FunFeatures.OverlayOf(bin!) switch
             {
-                null => $"This bin has no live overlay; the {what} {need} V{OverlayProtocol.Label}. Open the V{OverlayProtocol.Label} bin to set {them}.",
+                null => $"This bin has no live overlay; the {what} {need} firmware {OverlayProtocol.Label}. Open a firmware {OverlayProtocol.Label} bin to set {them}.",
                 { } other when !OverlayProtocol.IsCurrent(other) =>
-                    $"This bin has overlay V{other.Label}; the app works with {OverlayProtocol.Labels} only. Open the V{OverlayProtocol.Label} bin to set the {what}.",
+                    $"This bin has {other.Name}; the app works with {OverlayProtocol.Labels} only. Open a firmware {OverlayProtocol.Label} bin to set the {what}.",
                 _ => $"The {what} settings could not be read from this bin.",
             };
         }

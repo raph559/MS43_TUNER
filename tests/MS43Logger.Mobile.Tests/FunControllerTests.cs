@@ -5,12 +5,12 @@ using MS43Logger.Mobile;
 namespace MS43Logger.Mobile.Tests;
 
 /// <summary>
-/// The head unit's Fun tab against the V10.4 test ECU: the page comes from the ECU's flash and the reference XDF, every
+/// The head unit's Fun tab against the V10.4 test ECU: the page comes from the ECU's flash and the bundled XDF, every
 /// send passes the same checks as the PC's, and a refused setting sends nothing.
 /// </summary>
 public sealed class FunControllerTests
 {
-    private static readonly Lazy<Core.Tuning.XdfDefinition> Xdf = new(TestDefinition.Load);
+    private static readonly Lazy<Core.Tuning.XdfDefinition> Xdf = new(FunController.LoadBundledXdf);
 
     private static async Task<(FunController Fun, FakeOverlayEcu Ecu)> Connected()
     {
@@ -24,12 +24,12 @@ public sealed class FunControllerTests
 
     private static FieldEditor Field(FunController fun, string key, string label) => fun.FieldsOf(key).Single(f => f.Label == label);
 
-    [XdfFact]
-    public async Task EveryFeatureIsThereWithTheReferenceXdf()
+    [Fact]
+    public async Task EveryFeatureIsThereWithTheBundledXdf()
     {
         var (fun, _) = await Connected();
         Assert.Null(fun.ReadOnlyReason);
-        Assert.Equal("10.4", fun.OverlayLabel);
+        Assert.Equal("firmware v10.4", fun.OverlayLabel);
         Assert.Equal(FunFeatures.Order, fun.Features.Select(f => f.Key));
         Assert.All(fun.Features, f => Assert.True(f.IsAvailable, $"{f.Key}: {f.Unavailable}"));
         Assert.Equal(8, fun.FieldsOf("pops").Count);
@@ -38,7 +38,7 @@ public sealed class FunControllerTests
         Assert.Equal("Off", fun.Features.Single(f => f.Key == "pops").SwitchText);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task PopsAreSentAndGoLive()
     {
         var (fun, ecu) = await Connected();
@@ -61,7 +61,7 @@ public sealed class FunControllerTests
         Assert.StartsWith("LIVE", fun.StateText("pops"));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task APopsAngleAboveThirtyIsRefusedAndNothingIsSent()
     {
         var (fun, ecu) = await Connected();
@@ -75,7 +75,7 @@ public sealed class FunControllerTests
         Assert.Equal(OverlayState.Free, ecu.Entries[OverlaySettings.Pops].State);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ABlipHoldAboveItsOpeningIsRefused()
     {
         var (fun, ecu) = await Connected();
@@ -88,7 +88,7 @@ public sealed class FunControllerTests
         Assert.Equal(0, Mutations(ecu));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheBlipsMainGroupGoesLast()
     {
         var (fun, ecu) = await Connected();
@@ -101,7 +101,7 @@ public sealed class FunControllerTests
         Assert.True(fun.IsOn("blip"));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheAbSwitchTurnsTheLiveSettingsOffAndOn()
     {
         var (fun, ecu) = await Connected();
@@ -117,7 +117,7 @@ public sealed class FunControllerTests
         Assert.Equal(OverlayState.On, ecu.Entries[OverlaySettings.LaunchControl].State);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheHardcutIsSent()
     {
         var (fun, ecu) = await Connected();
@@ -135,7 +135,7 @@ public sealed class FunControllerTests
         Assert.True(ecu.Limiter.IgnitionCut);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ABadHardcutRpmIsRefusedBeforeSending()
     {
         var (fun, ecu) = await Connected();
@@ -148,7 +148,7 @@ public sealed class FunControllerTests
         Assert.Equal(before, ecu.Requests.Count);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task WithoutTheOverlayNothingIsAvailable()
     {
         var ecu = new FakeOverlayEcu(FakeOverlayEcu.CurrentImage()) { HasOverlay = false };
@@ -162,7 +162,7 @@ public sealed class FunControllerTests
         Assert.Equal(0, Mutations(ecu));
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ARestartedAppShowsWhatTheEcuHolds()
     {
         var (fun, ecu) = await Connected();
@@ -180,7 +180,7 @@ public sealed class FunControllerTests
         Assert.Equal("On", restarted.Features.Single(f => f.Key == "pops").SwitchText);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AKeyCyclePutsTheSentPopsBack()
     {
         var (fun, ecu) = await Connected();

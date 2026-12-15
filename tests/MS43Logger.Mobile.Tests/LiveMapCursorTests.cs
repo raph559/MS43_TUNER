@@ -13,7 +13,7 @@ namespace MS43Logger.Mobile.Tests;
 /// </summary>
 public sealed class LiveMapCursorTests
 {
-    private static readonly Lazy<XdfDefinition> Xdf = new(TestDefinition.Load);
+    private static readonly Lazy<XdfDefinition> Xdf = new(FunController.LoadBundledXdf);
     private static readonly AdxDefinition Definition = BundledDefinitions.Load(CarLink.Variant);
 
     private sealed class ManualTime : TimeProvider
@@ -71,7 +71,7 @@ public sealed class LiveMapCursorTests
     private static LiveSample Sample(ManualTime time, WatchRecord? record = null, uint? watched = null) =>
         new(time.GetUtcNow(), 0, [], new PayloadMaker(Definition).Drive(3000, floored: true), Watch: record, WatchedAddress: watched);
 
-    [XdfFact]
+    [Fact]
     public async Task ASampleIsPlacedWhereAWholeBinPlacesIt()
     {
         var (cursor, maps, time, image) = await Connected();
@@ -106,7 +106,7 @@ public sealed class LiveMapCursorTests
         Assert.False(cursor.TextIsLive);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task TheWatchFollowsTheMapShownWhileTheTabIsInFront()
     {
         var (cursor, maps, _, _) = await Connected();
@@ -130,7 +130,7 @@ public sealed class LiveMapCursorTests
         Assert.Equal(3, spy.Asked.Count);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task AWatchRecordGivesTheCellAndSaysWhetherTheEcuReadsTheMap()
     {
         var (cursor, maps, time, _) = await Connected();
@@ -172,7 +172,7 @@ public sealed class LiveMapCursorTests
         Assert.DoesNotContain("in use", cursor.Text ?? string.Empty);
     }
 
-    [XdfFact]
+    [Fact]
     public async Task ADroppedLinkTakesThePositionAway()
     {
         var (cursor, maps, time, _) = await Connected();

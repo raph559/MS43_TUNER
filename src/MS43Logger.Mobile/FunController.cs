@@ -80,6 +80,14 @@ public sealed class FunController
     private bool _attaching;
     private long _attachEnded;
 
+    /// <summary>The XDF built into the package; throws when built without it.</summary>
+    public static XdfDefinition LoadBundledXdf()
+    {
+        var bytes = MobileDefinition.Bundled() ?? throw new FileNotFoundException("This build has no XDF of its own.");
+        using var stream = new MemoryStream(bytes);
+        return XdfDefinition.Load(stream, MobileDefinition.FileName);
+    }
+
     /// <summary>Why nothing can be sent; null when the overlay is found and the page is ready.</summary>
     public string? ReadOnlyReason => (_line, _session) switch
     {
@@ -100,14 +108,14 @@ public sealed class FunController
 
     public OverlayStatus? Status => _line is null ? null : _session?.Last;
 
-    public string? OverlayLabel => _session?.Detection?.Header?.Label;
+    public string? OverlayLabel => _session?.Detection?.Header?.Name;
 
     /// <summary>The first gear's rev limit as flashed in this ECU, in rpm, for the dial's band; null until it is read.</summary>
     public double? FlashedRevLimit => _line is not null && _session?.Detection?.LimiterFlash is { GearLimits: [var first, ..] } ? first * 32 : null;
 
-    /// <summary>"Overlay 10.4 found · engine running" or empty.</summary>
+    /// <summary>"Firmware v10.4 found · engine running" or empty.</summary>
     public string LinkText => _line is not null && _session?.Detection?.Header is { } header
-        ? $"Overlay V{header.Label} found" + (Status is { } status ? $" · engine {(status.Running ? "running" : "stopped")}" : string.Empty)
+        ? $"{header.Title} found" + (Status is { } status ? $" · engine {(status.Running ? "running" : "stopped")}" : string.Empty)
         : string.Empty;
 
     /// <summary>The live page: the ECU's flashed maps and groups with the edits made here.</summary>

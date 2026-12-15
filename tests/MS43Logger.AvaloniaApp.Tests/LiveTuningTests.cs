@@ -82,10 +82,10 @@ public sealed class LiveTuningTests : IDisposable
         {
             var (page, ecu, _) = await Attached(version: version, minor: minor);
             Assert.True(page.IsReadOnly);
-            Assert.Equal($"The ECU runs live-tuning overlay V{label}; this app works with V10.4, V10.5 or V11 only. "
-                + "Flash the V10.5 bin to tune live. No live commands will be sent.", page.ReadOnlyReason);
+            Assert.Equal($"The ECU runs overlay V{label}; this app works with firmware 0.4, 0.3, v10.5 or v10.4 only. "
+                + "Flash firmware 0.4 to tune live. No live commands will be sent.", page.ReadOnlyReason);
             Assert.False(page.HasVerifiedCatalogue);
-            Assert.Equal($"Overlay V{label} not supported: flash the V10.5 bin.", page.CatalogueText);
+            Assert.Equal($"Overlay V{label} not supported: flash firmware 0.4.", page.CatalogueText);
             Assert.All(ecu.Requests, r => Assert.Equal(0x06, r[0]));
         }
     }
@@ -96,7 +96,7 @@ public sealed class LiveTuningTests : IDisposable
         Assert.True(TuneScreen.Available, "This test needs the local car bin and XDF.");
         var (page, ecu, _) = await Attached();
         Assert.False(page.IsReadOnly);
-        Assert.Contains("Overlay 10.4 found", page.LinkText);
+        Assert.Contains("Firmware v10.4 found", page.LinkText);
         Assert.True(page.HasVerifiedCatalogue);
         int[] maps = [1, 2, 3, 4];                                           // the five together need 932 bytes, the ECU has 896
         foreach (var i in maps) Raise(page, i, i == 2 ? 1 : 9);              // whole maps, beyond protocol 2's old +/-8 steps
@@ -143,7 +143,7 @@ public sealed class LiveTuningTests : IDisposable
 
         var (page, ecu, _) = await Attached();
         Assert.False(page.IsReadOnly);
-        Assert.Contains("Overlay 10.4 found · engine running", page.LinkText);
+        Assert.Contains("Firmware v10.4 found · engine running", page.LinkText);
         Assert.True(page.HasVerifiedCatalogue);
         Assert.Equal("135 supported maps + 7 settings groups · load while RAM fits", page.CatalogueText);
 

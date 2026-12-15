@@ -56,7 +56,9 @@ internal sealed class LivePage
 
     /// <summary>
     /// Lays the screen out for the chosen arrangement. With dials: the dials on the left (one large and two small, or a
-    /// grid of 4, 6 or 8) over the gear slots and one more reading, then the rows. Without: two columns of rows.
+    /// grid of 4, 6 or 8) over the gear slots and one more reading, then the rows. Without: two columns of rows. On a
+    /// narrow screen (a phone held upright) the same parts stack in one scrolling column: the dials across the full
+    /// width, the gear slots, then the rows; a grid is two dials across.
     /// </summary>
     private void Build()
     {
@@ -91,8 +93,9 @@ internal sealed class LivePage
             return under;
         }
 
-        // The rows at a size for a finger, in a list that scrolls; in edit mode the last one is followed by "Add a reading".
-        View Table(int first, int count, bool withAdd)
+        // The rows at a size for a finger, in a list that scrolls (narrow, the page scrolls instead); in edit mode the
+        // last one is followed by "Add a reading".
+        View Table(int first, int count, bool withAdd, bool scrolls = true)
         {
             var table = Ui.Column(c);
             table.SetPadding(Ui.Dp(c, 8), Ui.Dp(c, 2), Ui.Dp(c, 6), Ui.Dp(c, 2));
@@ -108,6 +111,7 @@ internal sealed class LivePage
                 table.AddView(add, Ui.Full(c, 6));
                 _addButtons.Add(add);
             }
+            if (!scrolls) return table;
             var scroll = new ScrollView(c) { FillViewport = true, VerticalScrollBarEnabled = true };
             scroll.AddView(table);
             return scroll;
@@ -115,6 +119,11 @@ internal sealed class LivePage
 
         _addButtons.Clear();
         var rows = _layout.RowCount;
+        if (Ui.Narrow(c))
+        {
+            BuildNarrow(Strip, Table, rows);
+            return;
+        }
         if (_layout.Dials == 0)
         {
             // List only: two columns of rows; the gears sit under the first.
@@ -171,14 +180,87 @@ internal sealed class LivePage
             }
             else
             {
+                // The dials' share of the head unit's 1024 dp, kept as a share on any width (a phone on its side).
                 var width = _layout.IsCustom ? 652 : template.Dials switch { 3 => 652, 4 => 560, _ => 620 };
-                root.AddView(dials, new LinearLayout.LayoutParams(Ui.Dp(c, width), ViewGroup.LayoutParams.MatchParent));
+                root.AddView(dials, Ui.Weight(width));
                 root.AddView(Ui.Rule(c, vertical: true));
-                root.AddView(Table(1, rows, withAdd: true), Ui.Weight(1));
+                root.AddView(Table(1, rows, withAdd: true), Ui.Weight(1024 - width));
             }
         }
 
         _host.AddView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        Finish();
+    }
+
+    /// <summary>
+    /// The narrow layout: one column that scrolls, the dials first at a height set by the width (the board keeps its
+    /// 6 × 4 shape, a grid is two across), then the gear slots, then every row.
+    /// </summary>
+    private void BuildNarrow(Func<LinearLayout> strip, Func<int, int, bool, bool, View> table, int rows)
+    {
+        var c = _activity;
+        var template = _layout.Template;
+        var column = Ui.Column(c);
+        var pad = Ui.Dp(c, 8);
+        var across = Ui.WindowWidth(c) - 2 * pad;
+        if (_layout.Dials > 0)
+        {
+            View dials;
+            int height;
+            if (_layout.IsCustom && _layout.Pack() is { } spots)
+            {
+                var board = new DialBoard(c);
+                foreach (var spot in spots) board.Add(Add(spot.Slot, new DialPlace(c, large: spot.Span >= 3)), spot);
+                dials = board;
+                height = across * LiveLayout.BoardRows / LiveLayout.BoardCols;
+            }
+            else if (template.Key == "big")
+            {
+                var top = Ui.Row(c);
+                top.AddView(Add(LiveLayout.Dial(1), new DialPlace(c, large: true)), Ui.Weight(428));
+                var small = Ui.Column(c);
+                small.AddView(Add(LiveLayout.Dial(2), new DialPlace(c, large: false)), Ui.Weight(1, horizontal: false));
+                small.AddView(Add(LiveLayout.Dial(3), new DialPlace(c, large: false)), Ui.Weight(1, horizontal: false));
+                top.AddView(small, Ui.Weight(204));
+                dials = top;
+                height = across * 428 / 632;
+            }
+            else
+            {
+                // Two across: four dials keep the full scale, six and eight the small one, as on the wide grid.
+                var grid = Ui.Column(c);
+                var lines = (template.Dials + 1) / 2;
+                for (var r = 0; r < lines; r++)
+                {
+                    var line = Ui.Row(c);
+                    for (var i = 0; i < 2 && r * 2 + i < template.Dials; i++)
+                        line.AddView(Add(LiveLayout.Dial(r * 2 + i + 1), new DialPlace(c, large: template.Dials == 4)), Ui.Weight(1));
+                    grid.AddView(line, Ui.Weight(1, horizontal: false));
+                }
+                dials = grid;
+                height = lines * across * 9 / 20;
+            }
+            var place = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, height);
+            place.SetMargins(pad, pad, pad, 0);
+            column.AddView(dials, place);
+        }
+        var gears = strip();
+        gears.SetPadding(Ui.Dp(c, 14), Ui.Dp(c, 4), Ui.Dp(c, 8), Ui.Dp(c, 6));
+        column.AddView(gears, Ui.Full(c, 4));
+        if (rows > 0)
+        {
+            column.AddView(Ui.Rule(c));
+            column.AddView(table(1, rows, true, false), Ui.Full(c));
+        }
+        var scroll = new ScrollView(c) { FillViewport = true, VerticalScrollBarEnabled = true };
+        scroll.AddView(column);
+        _host.AddView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        Finish();
+    }
+
+    /// <summary>The places are built: each takes its reading, the edit state and the last sample.</summary>
+    private void Finish()
+    {
         foreach (var slot in _layout.Slots) Configure(slot);
         _gear = -1;
         SetEditing(IsEditing);
@@ -721,7 +803,9 @@ internal sealed class LivePage
             _unit = Ui.Text(c, string.Empty, 13, Ui.Ink3);
             _unit.SetSingleLine(true);
             _unit.SetPadding(Ui.Dp(c, 8), 0, 0, 0);
-            _row.AddView(_unit, Ui.Sized(c, 50, -1));
+            // Narrow, the unit takes what it needs (large system text widens "mg/stk") and the name gives way.
+            if (Ui.Narrow(c)) { _unit.SetMinWidth(Ui.Dp(c, 50)); _row.AddView(_unit, Ui.Wrap(c)); }
+            else _row.AddView(_unit, Ui.Sized(c, 50, -1));
         }
 
         public override View View => _row;

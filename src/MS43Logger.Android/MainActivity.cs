@@ -12,12 +12,15 @@ namespace MS43Logger.Android;
 
 /// <summary>
 /// The one screen: a header (the app mark, the tabs Live, Fun, Live tuning, Performance and Faults, the log, Connect or
-/// the link's dot, Settings) over the chosen page. Plugging the K+DCAN cable in opens the app and connects. Connect is
-/// the primary button until the link is up; then a pill takes its place, a green dot and "Connected" (amber and
-/// "Reconnecting" while the link is lost), and a tap on it shows the rate and Disconnect. Permanent writes use a separate confirmation screen.
+/// the link's dot, Settings) over the chosen page. Plugging the K+DCAN cable in opens the app (through
+/// <see cref="SetupActivity"/>) and connects. Connect is the primary button until the link is up; then a pill takes its
+/// place, a green dot and "Connected" (amber and "Reconnecting" while the link is lost), and a tap on it shows the rate
+/// and Disconnect. On a narrow screen (a phone held upright) the tabs move to a bar along the bottom, within the
+/// thumb's reach, and the log joins Disconnect in the pill's sheet, the pill saying "Logging" while it runs. Turning
+/// the phone builds the screen again for its new shape, on the page it was on.
 /// </summary>
 [Activity(Label = "@string/app_name", Exported = false, LaunchMode = LaunchMode.SingleTask,
-    ScreenOrientation = ScreenOrientation.SensorLandscape, WindowSoftInputMode = SoftInput.AdjustResize | SoftInput.StateHidden,
+    ScreenOrientation = ScreenOrientation.User, WindowSoftInputMode = SoftInput.AdjustResize | SoftInput.StateHidden,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.Keyboard
         | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Density | ConfigChanges.SmallestScreenSize)]
 public sealed class MainActivity : Activity
@@ -52,10 +55,20 @@ public sealed class MainActivity : Activity
     private Page _page = Page.Live;
     private static Page? _reopen;
     private LinkState? _styledFor;
+    private bool _narrow;
+    private (int Width, int Height) _builtFor;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
-        // The theme first: the views take its tokens as they are built.
+        // The XDF first: the app is built on it. Without one (it was never chosen), the way in asks for it.
+        if (!File.Exists(SetupActivity.DefinitionPath(this)))
+        {
+            base.OnCreate(savedInstanceState);
+            StartActivity(new Intent(this, typeof(SetupActivity)));
+            Finish();
+            return;
+        }
+        // The theme next: the views take its tokens as they are built.
         _app = CarApp.Get(this);
         Ui.Apply(_app.Settings.IsDay);
         SetTheme(Ui.IsDay ? Resource.Style.AppThemeDay : Resource.Style.AppTheme);
@@ -64,8 +77,12 @@ public sealed class MainActivity : Activity
 
         var root = Ui.Column(this);
         root.SetBackgroundColor(Ui.Pane);
+        var shape = Resources!.Configuration!;
+        _builtFor = (shape.ScreenWidthDp, shape.ScreenHeightDp);
+        _narrow = Ui.Narrow(this);
 
         // The header. At this width the wordmark gives way to the tabs, as on the PC below 1280 px; the mark stays.
+        // Narrow, the tabs are in the bottom bar instead, and the header keeps the mark, the link and Settings.
         var bar = Ui.Row(this);
         bar.SetBackgroundColor(Ui.Frame);
         bar.SetPadding(Ui.Dp(this, 6), 0, Ui.Dp(this, 8), 0);
@@ -76,10 +93,13 @@ public sealed class MainActivity : Activity
         markHit.Background = Ui.Pressable(this, global::Android.Graphics.Color.Transparent, 8);
         markHit.Click += (_, _) => Show(Page.Live);
         bar.AddView(markHit, Ui.Sized(this, 48, 52, 2));
-        foreach (var (page, title) in new[] { (Page.Live, "Live"), (Page.Fun, "Fun"), (Page.Tuning, "Live tuning"), (Page.Performance, "Performance"), (Page.Faults, "Faults") })
+        // Below the head unit's width "Live tuning" is "Tuning", so a phone on its side keeps every tab in view.
+        var tuningTitle = Ui.Wide(this) ? "Live tuning" : "Tuning";
+        var tabs = new[] { (Page.Live, "Live"), (Page.Fun, "Fun"), (Page.Tuning, tuningTitle), (Page.Performance, "Performance"), (Page.Faults, "Faults") };
+        foreach (var (page, title) in tabs)
         {
-            var tab = new Tab(this, title, () => Show(page));
-            bar.AddView(tab.View, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
+            var tab = new Tab(this, title, () => Show(page), bottom: _narrow);
+            if (!_narrow) bar.AddView(tab.View, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
             _tabs[page] = tab;
         }
 
@@ -96,7 +116,7 @@ public sealed class MainActivity : Activity
         _edit.ContentDescription = "Edit the Live layout";
         bar.AddView(_edit, Ui.Wrap(this, 6));
         _log = Ui.Button(this, "Start log", ToggleLog);
-        bar.AddView(_log, Ui.Wrap(this, 6));
+        if (!_narrow) bar.AddView(_log, Ui.Wrap(this, 6));
         _connect = Ui.Button(this, "Connect", ToggleConnect, Ui.ButtonKind.Primary);
         bar.AddView(_connect, Ui.Wrap(this, 2));
         // The link while it is up: a pill with a dot and its word ("Connected", "Reconnecting") where Connect was;
@@ -127,10 +147,11 @@ public sealed class MainActivity : Activity
         _gear = new GearDrawable(Ui.Dp(this, 22)) { Ink = Ui.Ink2 };
         _settingsButton = Ui.IconButton(this, _gear, "Settings", () => Show(Page.Settings));
         bar.AddView(_settingsButton, Ui.Sized(this, 52, 52));
-        // Keep the controls reachable on narrow landscape screens and with large system fonts.
-        var header = new HorizontalScrollView(this) { FillViewport = true };
+        // The row scrolls sideways rather than clip a control when the system's text is set large.
+        var header = new HorizontalScrollView(this) { FillViewport = true, HorizontalScrollBarEnabled = false };
+        header.SetBackgroundColor(Ui.Frame);
         header.AddView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
-        root.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 68)));
+        root.AddView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, Ui.Short(this) ? 56 : 68)));
         root.AddView(Ui.Rule(this));
 
         var (banner, bannerText) = Ui.Banner(this, warning: true);
@@ -149,7 +170,16 @@ public sealed class MainActivity : Activity
 
         _content = new FrameLayout(this);
         root.AddView(_content, Ui.Weight(1, horizontal: false));
-        SetContentView(root);
+        if (_narrow)
+        {
+            // The tabs along the bottom, evenly spread, each as tall as a finger needs.
+            root.AddView(Ui.Rule(this));
+            var nav = Ui.Row(this);
+            nav.SetBackgroundColor(Ui.Frame);
+            foreach (var (page, _) in tabs) nav.AddView(_tabs[page].View, Ui.Weight(1));
+            root.AddView(nav, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(this, 58)));
+        }
+        SetContentView(Ui.ClearOfSystemBars(this, root));
 
         _prefs = GetSharedPreferences("ms43", FileCreationMode.Private)!;
         var channels = _app.Channels;
@@ -170,6 +200,29 @@ public sealed class MainActivity : Activity
         _reopen = null;
         UpdateBar();
         _app.ConnectIfCable();
+        AskForNotifications();
+    }
+
+    /// <summary>
+    /// Android 13 and later show the notification of the link running behind other apps only once it is allowed: asked
+    /// once, when that setting is on. A refusal is kept; the link runs either way.
+    /// </summary>
+    private void AskForNotifications()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(33) || !_app.Settings.RunInBackground) return;
+        const string permission = "android.permission.POST_NOTIFICATIONS";
+        if (CheckSelfPermission(permission) == Permission.Granted || _prefs.GetBoolean("asked_notifications", false)) return;
+        _prefs.Edit()!.PutBoolean("asked_notifications", true)!.Apply();
+        RequestPermissions([permission], 1);
+    }
+
+    /// <summary>The phone was turned (or the window resized): the screen is built again for its shape, on the same page.</summary>
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        if (_app is null || (newConfig.ScreenWidthDp, newConfig.ScreenHeightDp) == _builtFor) return;
+        _reopen = _page;
+        Recreate();
     }
 
     protected override void OnNewIntent(Intent? intent)
@@ -228,6 +281,11 @@ public sealed class MainActivity : Activity
 
     protected override void OnDestroy()
     {
+        if (_app is null)
+        {
+            base.OnDestroy();
+            return;
+        }
         _app.Link.Changed -= OnLinkChanged;
         _app.Fun.Changed -= OnFunChanged;
         _app.Perf.Changed -= OnPerfChanged;
@@ -261,6 +319,7 @@ public sealed class MainActivity : Activity
         _reset.Visibility = When(editing);
         _log.Visibility = When(!editing);
         _settingsButton.Visibility = When(!editing);
+        _styledFor = null;
     }
 
     private void Show(Page page)
@@ -347,17 +406,21 @@ public sealed class MainActivity : Activity
         _log.Enabled = logging || connected;
 
         // One primary button on the screen: Connect until the link is up; while the layout is edited, Done is.
+        // Narrow, the header has room for Dials, Reset and Done only while the layout is edited: the link steps aside.
         var up = link.State is LinkState.Connected or LinkState.Reconnecting;
-        _connect.Visibility = up ? ViewStates.Gone : ViewStates.Visible;
-        _linkSpot.Visibility = up ? ViewStates.Visible : ViewStates.Gone;
-        if (up && _dotGood != connected)
+        var linkAside = _narrow && _live.IsEditing;
+        _connect.Visibility = up || linkAside ? ViewStates.Gone : ViewStates.Visible;
+        _linkSpot.Visibility = up && !linkAside ? ViewStates.Visible : ViewStates.Gone;
+        var word = !connected ? "Reconnecting" : _narrow && logging ? "Logging" : "Connected";
+        if (up && (_dotGood != connected || _linkWord.Text != word))
         {
             _dotGood = connected;
             var colour = connected ? Ui.Good : Ui.Caution;
             _linkDot.SetColor(colour);
             _linkHalo.SetColor(global::Android.Graphics.Color.Argb(70, colour.R, colour.G, colour.B));
-            _linkWord.Text = connected ? "Connected" : "Reconnecting";
-            _linkSpot.ContentDescription = connected ? "Connected to the car. Tap for the rate and Disconnect." : "Reconnecting to the car. Tap for Disconnect.";
+            _linkWord.Text = word;
+            _linkSpot.ContentDescription = !connected ? "Reconnecting to the car. Tap for Disconnect."
+                : _narrow ? $"{word} to the car. Tap for the rate, the log and Disconnect." : "Connected to the car. Tap for the rate and Disconnect.";
         }
         if (_styledFor != link.State)
         {
@@ -391,8 +454,13 @@ public sealed class MainActivity : Activity
     {
         var link = _app.Link;
         if (link.State is not (LinkState.Connected or LinkState.Reconnecting)) return;
-        Sheet.Show(this, link.State == LinkState.Connected ? "Connected to the car" : "Reconnecting to the car",
-            [new SheetAction("Disconnect", ToggleConnect, Danger: true)], _app.LinkLine);
+        var actions = new List<SheetAction>();
+        // Narrow, the log has no button in the header: it is started and stopped here.
+        if (_narrow && (link.IsLogging || link.State == LinkState.Connected))
+            actions.Add(new SheetAction(link.IsLogging ? "Stop log" : "Start log", ToggleLog,
+                link.IsLogging ? $"{link.LogRows} rows so far" : "A CSV file in the logs folder"));
+        actions.Add(new SheetAction("Disconnect", ToggleConnect, Danger: true));
+        Sheet.Show(this, link.State == LinkState.Connected ? "Connected to the car" : "Reconnecting to the car", actions, _app.LinkLine);
     }
 
     private void ToggleConnect()
@@ -418,27 +486,45 @@ public sealed class MainActivity : Activity
         UpdateBar();
     }
 
-    /// <summary>A text tab, as tall as the header: selected is Ink1 and bolder, with an Ink1 underline on the header's bottom edge.</summary>
+    /// <summary>
+    /// A text tab, as tall as its bar: selected is Ink1 and bolder, with an Ink1 line on the edge that meets the page
+    /// (the header's bottom edge; the bottom bar's top edge). A bottom tab shares the width evenly and shrinks its label
+    /// to fit rather than cut it.
+    /// </summary>
     private sealed class Tab
     {
         private readonly TextView _label;
         private readonly View _underline;
 
-        public Tab(Context context, string text, Action onClick)
+        public Tab(Context context, string text, Action onClick, bool bottom = false)
         {
-            // A column as wide as its label: the underline below takes the label's width, not the header's.
+            // A column as wide as its label: the line takes the label's width, not the bar's.
             var column = new LinearLayout(context) { Orientation = global::Android.Widget.Orientation.Vertical, Clickable = true, Focusable = true, ContentDescription = text };
             column.Background = Ui.Pressable(context, global::Android.Graphics.Color.Transparent, 0);
             column.Click += (_, _) => onClick();
-            _label = Ui.Text(context, text, 16, Ui.Ink2);
+            _label = Ui.Text(context, text, bottom ? 14 : 16, Ui.Ink2);
             _label.Gravity = GravityFlags.Center;
-            _label.SetSingleLine(true);
-            _label.SetPadding(Ui.Dp(context, 12), Ui.Dp(context, 2), Ui.Dp(context, 12), 0);
-            _label.SetMinWidth(Ui.Dp(context, 60));
-            column.AddView(_label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, 0, 1));
+            // One line; a bottom tab uses MaxLines, since a single-line (sideways-scrolling) label is never shrunk to fit.
+            if (bottom) _label.SetMaxLines(1);
+            else _label.SetSingleLine(true);
             _underline = new View(context);
             _underline.SetBackgroundColor(Ui.Ink1);
-            column.AddView(_underline, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(context, 2)));
+            var line = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(context, 2));
+            if (bottom)
+            {
+                _label.SetPadding(Ui.Dp(context, 2), 0, Ui.Dp(context, 2), 0);
+                _label.SetAutoSizeTextTypeUniformWithConfiguration(7, 14, 1, (int)global::Android.Util.ComplexUnitType.Sp);
+                line.LeftMargin = line.RightMargin = Ui.Dp(context, 14);
+                column.AddView(_underline, line);
+                column.AddView(_label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+            }
+            else
+            {
+                _label.SetPadding(Ui.Dp(context, 12), Ui.Dp(context, 2), Ui.Dp(context, 12), 0);
+                _label.SetMinWidth(Ui.Dp(context, 60));
+                column.AddView(_label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, 0, 1));
+                column.AddView(_underline, line);
+            }
             View = column;
         }
 

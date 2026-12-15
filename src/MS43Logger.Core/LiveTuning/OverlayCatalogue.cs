@@ -46,11 +46,25 @@ public static class OverlayCatalogue
             with { ShortName = $"VE{i + 1}" }))
         .ToArray());
 
-    // Status has no minor byte. Both V10 layouts have the same IDs and lengths.
-    internal static IReadOnlyList<OverlayMap> ForAllocation(int version) => version switch
+    /// <summary>
+    /// Firmware 0.4 adds each VE's four zone tiers (2, 4, 6, 8 squares = 80, 144, 208, 272 bytes; IDs 151..182), the
+    /// flash for the rest (OverlayZones). Zones are reserved: the client reaches them through their VE.
+    /// </summary>
+    public static IReadOnlyList<OverlayMap> MapsFw04 { get; } = Array.AsReadOnly(MapsV11
+        .Concat(Enumerable.Range(0, OverlayZones.VeCount).SelectMany(i =>
+            OverlayZones.Tiers.Select((slots, tier) => new OverlayMap(
+                OverlayZones.ZoneId(OverlayZones.VeFirst + i, tier),
+                $"ip_map_ve_{i + 1}__zone_{slots}", "VE zone",
+                0x7EE20 + 512 * i, OverlayZones.BytesForSlots(slots), false,
+                ElementBits: 16, Reserved: true) { ShortName = $"VE{i + 1} zone ({slots})" })))
+        .ToArray());
+
+    // Status has no minor byte: the header's layout tells firmware 0.4 (zones) from V11.0. Both V10 layouts have the
+    // same IDs and lengths.
+    internal static IReadOnlyList<OverlayMap> ForAllocation(int version, OverlayLayout? layout = null) => version switch
     {
         OverlayProtocol.Version => Maps,
-        OverlayProtocol.VeVersion => MapsV11,
+        OverlayProtocol.VeVersion => layout == OverlayLayout.V111 ? MapsFw04 : MapsV11,
         _ => throw new InvalidDataException("Unknown live allocation layout."),
     };
 
@@ -59,7 +73,8 @@ public static class OverlayCatalogue
 
     /// <summary>The catalogue of the overlay in <paramref name="header"/>; V10.4's without one.</summary>
     public static IReadOnlyList<OverlayMap> For(OverlayHeader? header) =>
-        header is { Version: OverlayProtocol.VeVersion, Minor: 0 } ? MapsV11 : For(header?.Minor ?? 4);
+        header is { Version: OverlayProtocol.VeVersion, Minor: 1 } ? MapsFw04
+        : header is { Version: OverlayProtocol.VeVersion, Minor: 0 } ? MapsV11 : For(header?.Minor ?? 4);
 
     private static IReadOnlyList<OverlayMap> LoadCatalogue()
     {

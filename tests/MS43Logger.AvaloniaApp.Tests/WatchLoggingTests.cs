@@ -36,7 +36,7 @@ public sealed class WatchLoggingTests
         if (frame is [0x12, 0x09, 0x06, 0x00, 0x0C, 0xB5, 0x44, 0x10, _])
         {
             var header = new byte[16]; "LTOV"u8.CopyTo(header); header[4] = (byte)version; header[5] = (byte)minor;
-            header[14] = (byte)(0xD0 + version); header[15] = 0xC0;
+            header[14] = (byte)OverlayProtocol.MagicLow(new OverlayHeader(version, 0, 0, 0, 0, minor)); header[15] = 0xC0;
             return Frame([0xA0, .. header]);
         }
         if (version >= 9 && frame is [0x12, 0x08, 0x6D, 0x0C, var a2, var a1, var a0, _]) return Frame(0xA0, a2, a1, a0);
@@ -101,6 +101,9 @@ public sealed class WatchLoggingTests
 
     [AvaloniaFact]
     public Task TheWatchLogsOnAV11Ecu() => PolledWithTheWatch(11, 0);
+
+    [AvaloniaFact] // firmware 0.4 (overlay 11.1): header ends DC C0
+    public Task TheWatchLogsOnAFw04Ecu() => PolledWithTheWatch(11, 1);
 
     [AvaloniaFact] // an overlay this app does not know may log differently: it gets the stock poll
     public async Task AnUnknownLaterOverlayIsPolledExactlyAsToday()

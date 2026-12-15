@@ -1,5 +1,6 @@
 using MS43Logger.AvaloniaApp.Tests;
 using MS43Logger.Core;
+using MS43Logger.Core.LiveTuning;
 using MS43Logger.Mobile;
 
 namespace MS43Logger.Mobile.Tests;
@@ -86,5 +87,48 @@ public sealed class CarLinkTests : IDisposable
         await connecting;
 
         Assert.Equal(LinkState.Connected, link.State);
+    }
+
+    [Fact]
+    public async Task Fw04HeaderSetsHasOverlayAndPollsWithWatch()
+    {
+        var definition = BundledDefinitions.Load(CarLink.Variant);
+        var stockBytes = definition.GetMonitorExchange().Response.PacketSize;
+        static byte[] Frame(params byte[] payload)
+        {
+            var frame = new byte[payload.Length + 3];
+            frame[0] = 0x12;
+            frame[1] = (byte)frame.Length;
+            payload.CopyTo(frame, 2);
+            frame[^1] = frame.Take(frame.Length - 1).Aggregate((byte)0, (a, b) => (byte)(a ^ b));
+            return frame;
+        }
+        var port = new EcuPort(definition)
+        {
+            Other = frame =>
+            {
+                if (frame is [0x12, 0x09, 0x06, 0x00, 0x0C, 0xB5, 0x44, 0x10, _])
+                {
+                    var header = new byte[16];
+                    "LTOV"u8.CopyTo(header);
+                    header[4] = 11;
+                    header[5] = 1;
+                    header[14] = 0xDC;
+                    header[15] = 0xC0;
+                    return Frame([0xA0, .. header]);
+                }
+                if (frame is [0x12, 0x05, 0x6D, 0x0B, _])
+                    return Frame([0xA0, .. new byte[stockBytes], 1, 3, 0, 2, 0x80, 0, 0, 4, 0x40, 0, 12]);
+                return null;
+            }
+        };
+        using var link = new CarLink(() => port, action => action(), _folder);
+
+        await link.ConnectAsync();
+        await Until(() => link.LastSample is not null);
+
+        Assert.True(link.HasOverlay);
+        Assert.NotNull(link.Watch);
+        Assert.True(port.Written.Any(f => f is [0x12, 0x05, 0x6D, 0x0B, _]));
     }
 }

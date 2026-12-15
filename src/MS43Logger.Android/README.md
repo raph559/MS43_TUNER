@@ -1,30 +1,31 @@
 # MS43 Tuner for Android
 
-This preview targets ARM64 devices with Android 10 (API 29) or later, USB host mode and a landscape
-screen. It started on a head unit. The controls use standard Android APIs and the header scrolls on
-narrow screens. Phone fit, USB permissions, system file pickers and background operation still need
-testing on physical devices. This is a standalone Android application.
+This app targets ARM64 phones and head units running Android 10 (API 29) or later with USB host
+mode. It started on landscape head units and adapts to narrow portrait phone screens (stacked rows
+and touch-friendly controls across Live, Tuning, Fun, Performance and Settings). Phone USB
+permissions and background logging across different devices still benefit from wider testing. This
+is a standalone Android application.
 
 ## First launch
 
-1. Place an original copy of `Siemens_MS43_MS43X001_512K_v1.0.0.xdf` from MS4X on your device.
-   The XDF is excluded from this repository and the APK.
-2. Tap **Choose MS43X001 XDF** and select that file. The application checks its contents before
-   parsing and saves a copy in private app storage. Renaming the file is fine. Editing it changes its hash.
-3. Connect a compatible K+DCAN cable in USB host mode, using an OTG adapter if necessary.
+1. The GPL-3.0 MS43X001 definition (`Siemens_MS43_MS43X001_512K_v1.0.0.xdf`, SHA-256
+   `d4311e9dff6258887370880db8ffebc517fb0f24614d32cd940ab35ed12e302e`) is bundled inside the APK
+   and extracted to private app storage automatically on first launch. You can still load another
+   XDF later with **Choose XDF**.
+2. Connect a compatible K+DCAN cable in USB host mode, using an OTG adapter on a phone if needed.
    Accept Android's USB permission prompt. The [device filter](Resources/xml/device_filter.xml)
    lists the matching USB IDs. Check the detected connection and settings before starting a log.
-4. Review dashboard ranges, warning limits, gear ratios and performance settings for your vehicle.
+3. Review dashboard ranges, warning limits, gear ratios and performance settings for your vehicle.
    Initial values are examples. Permission to draw over other apps is optional.
-
-Expected XDF SHA-256 is `d4311e9dff6258887370880db8ffebc517fb0f24614d32cd940ab35ed12e302e`.
 
 ## What you can do
 
 - **Live** shows configurable dials, a list, warnings and CSV logging.
-- **Fun** and **Live tuning** use the detected overlay. Changes stay local until you send them.
-  The V11 catalogue adds VE1 through VE8. Each table needs 512 bytes. Switch one off and free
-  it before sending another. RAM edits expire when the ECU powers down.
+- **Fun** and **Live tuning** detect **firmware 0.4** (and stay compatible with `0.3 (v11.0)`, `v10.5`
+  and `v10.4`). On firmware `0.4`, the 1,264-byte RAM pool and multi-size sparse VE zones (80, 144,
+  208 or 272 bytes for up to 2, 4, 6 or 8 edited 4x4 squares) allow up to 5–8 zoned VE tables live
+  at once, promoting to a full 512-byte copy only when more than 8 squares change. RAM edits expire
+  when the ECU powers down.
 - **Performance** saves runs and **Faults** shows diagnostic codes.
 - **Settings** includes the cable state, file locations, optional overlay and Ko-fi link.
 
@@ -44,13 +45,14 @@ dotnet test tests/MS43Logger.Mobile.Tests -c Release
 ```
 
 The solution includes the platform-independent logic and its tests. The Android project builds separately.
-Set `MS43_XDF` to an absolute path to the reference file to enable the map tests. The optional
-`tests/MS43Logger.FakeEcu` test program also reads this variable. Only the emulator build includes
-its TCP transport. The ARM64 build uses USB.
+Because `definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf` is in the repository, the mobile map tests
+run automatically and the Android build embeds it. Set `MS43_XDF` to override the XDF path, for
+example when testing with `tests/MS43Logger.FakeEcu`. Only the emulator build includes its TCP transport;
+the ARM64 build uses USB.
 
 ## Release packaging
 
-The existing Windows release workflow can also attach an ARM64 APK. It stays off unless the
+The existing Windows release workflow can also attach an ARM64 APK (`versionCode` `24` for `0.4.0`). It stays off unless the
 repository variable `RELEASE_ANDROID` is set to `true`. Before enabling it, test the candidate
 on hardware, increment `ApplicationVersion` for updates, check `ApplicationDisplayVersion` and
 configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD` and

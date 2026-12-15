@@ -3,16 +3,17 @@ using System.Security.Cryptography;
 namespace MS43Logger.Core.LiveTuning;
 
 /// <summary>The current overlay's live session: its status, its session-stamped commands, the active-map patches and the limiter.</summary>
-internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnlyList<OverlayMap> maps)
+internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnlyList<OverlayMap> maps, OverlayLayout? layout = null)
 {
     public int Version { get; } = version;
+    public OverlayLayout Layout { get; } = layout ?? OverlayLayout.Standard;
     private uint _session, _revision;
     private readonly byte[]?[] _copies = new byte[maps.Count][];
     private long? _lastPatchEnded;
 
     public OverlayStatus Status()
     {
-        var status = OverlayMemory.ReadStatus(line, Version);
+        var status = OverlayMemory.ReadStatus(line, Version, Layout);
         if (status.Session == 0 && status.Tables.All(t => t.State == OverlayState.Free))
         {
             _session = 0; Array.Clear(_copies);
@@ -50,7 +51,7 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
             1 => entry!.State == OverlayState.Loaded && entry.Offset == Word(command, 3) && entry.ContentCrc32 == 0
                 && (command[5] == 255 ? entry.DirectorySlot < 5 : entry.DirectorySlot == 5 + command[5]),
             2 => entry!.State == OverlayState.Loaded
-                && line.Read(OverlayMemory.Physical(entry.Offset) + Word(command, 3), command.Length - 5).AsSpan().SequenceEqual(command.AsSpan(5)),
+                && line.Read(OverlayMemory.Physical(entry.Offset, Layout) + Word(command, 3), command.Length - 5).AsSpan().SequenceEqual(command.AsSpan(5)),
             3 => entry!.State == OverlayState.On && entry.ContentCrc32 == System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(command.AsSpan(3)),
             4 => entry!.State is OverlayState.Ready or OverlayState.Loaded,
             5 => status.Tables.All(e => e.State != OverlayState.Ready) && (status.Limiter is not { Confirmed: true } || status.Limiter.Enabled),
@@ -70,7 +71,7 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
             var current = _copies[table];
             if (current is null || OverlayContract.Crc32(current) != entry.ContentCrc32)
             {
-                current = line.Read(OverlayMemory.Physical(entry.Offset), desired.Length);
+                current = line.Read(OverlayMemory.Physical(entry.Offset, Layout), desired.Length);
                 if (OverlayContract.Crc32(current) != entry.ContentCrc32) throw new InvalidDataException("The active map differs from its confirmed CRC.");
             }
             foreach (var at in OverlayProtocol.ChangedWindows(current, desired).ToArray())
@@ -96,15 +97,17 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
         // The firmware takes an inactive write to a settings group only as the whole group.
         var wholeGroup = maps[table].ScalarGroup is not null;
         if (wholeGroup && Run(OverlayContract.Write(table, 0, desired)) is { } group) return new(group, null);
+        // Each write covers the next MostWrite bytes from the first changed one, unchanged bytes inside included (they
+        // equal what the load put there): an edit of every cell is a few writes, not hundreds of one-byte frames.
         for (var at = 0; !wholeGroup && at < desired.Length;)
         {
             if (desired[at] == flash[at]) { at++; continue; }
-            var end = at;
-            while (end < desired.Length && desired[end] != flash[end] && end - at < OverlayProtocol.MostWrite) end++;
+            var end = Math.Min(desired.Length, at + OverlayProtocol.MostWrite);
+            while (desired[end - 1] == flash[end - 1]) end--;
             if (Run(OverlayContract.Write(table, at, desired.AsSpan(at, end - at))) is { } write) return new(write, null);
             at = end;
         }
-        if (!line.Read(OverlayMemory.Physical(offset), desired.Length).AsSpan().SequenceEqual(desired)) return new(OverlayReason.Integrity, null);
+        if (!line.Read(OverlayMemory.Physical(offset, Layout), desired.Length).AsSpan().SequenceEqual(desired)) return new(OverlayReason.Integrity, null);
         var on = Run(OverlayContract.On(table, OverlayContract.Crc32(desired)));
         if (on is null) _copies[table] = desired.ToArray();
         return new(on, null);
