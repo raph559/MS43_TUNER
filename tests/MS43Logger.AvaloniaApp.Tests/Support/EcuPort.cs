@@ -18,6 +18,9 @@ internal sealed class EcuPort(AdxDefinition definition) : ISerialPortAdapter
     /// <summary>Answers every other frame (null: no answer), such as the live-tuning overlay's 06 and 6D requests.</summary>
     public Func<byte[], byte[]?>? Other { get; set; }
 
+    /// <summary>Optional hook called synchronously inside <see cref="Write"/> after recording the outgoing frame.</summary>
+    public Action<byte[]>? OnWrite { get; set; }
+
     public int Connects { get; private set; }
 
     /// <summary>Every frame written to the port, in order.</summary>
@@ -69,6 +72,7 @@ internal sealed class EcuPort(AdxDefinition definition) : ISerialPortAdapter
         lock (_gate)
         {
             Written.Add(frame);
+            OnWrite?.Invoke(frame);
             if (Silent)
             {
                 return;

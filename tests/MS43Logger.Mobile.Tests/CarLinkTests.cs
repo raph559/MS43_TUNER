@@ -80,12 +80,14 @@ public sealed class CarLinkTests : IDisposable
         var definition = BundledDefinitions.Load(CarLink.Variant);
         var port = new EcuPort(definition) { Silent = true };
         var reset = definition.GetDisconnectExchange().Request.Bytes;
+        port.OnWrite = frame =>
+        {
+            if (frame.SequenceEqual(reset)) port.Silent = false;
+        };
         using var link = new CarLink(() => port, action => action(), _folder);
-        var connecting = link.ConnectAsync();
-        await Until(() => port.Written.Any(frame => frame.SequenceEqual(reset)));
-        port.Silent = false;
-        await connecting;
+        await link.ConnectAsync();
 
+        Assert.Contains(port.Written, frame => frame.SequenceEqual(reset));
         Assert.Equal(LinkState.Connected, link.State);
     }
 
