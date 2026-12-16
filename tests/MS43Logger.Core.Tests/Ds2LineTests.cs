@@ -53,6 +53,35 @@ public class Ds2LineTests
     }
 
     [Fact]
+    public void Read_ConsumesBufferedBodiesWithoutReadingIntoTheNextFrame()
+    {
+        var payload = Enumerable.Range(0, 123).Select(i => (byte)i).ToArray();
+        var (session, port) = Connected(_ => Frame([0xA0, .. payload]));
+        port.BodyReads.Clear();
+
+        Assert.Equal(payload, session.Read(0x077315, payload.Length));
+        // The echoed nine-byte request and 127-byte reply each have a two-byte header.
+        Assert.Equal(new[] { 7, 125 }, port.BodyReads);
+    }
+
+    [Fact]
+    public void Request_AssemblesShortReadsAfterATimeoutAndSkipsACorruptFrame()
+    {
+        var reply = Frame(0xA0, 1, 2, 3, 4);
+        var corrupt = Frame(0xA0, 0xFF);
+        corrupt[^1] ^= 1;
+        var (session, port) = Connected(_ => [.. corrupt, .. reply]);
+        port.ReadLimit = 2;
+        port.BodyReads.Clear();
+        port.TimeoutOnce = true;
+        var before = port.Writes.Count;
+
+        Assert.Equal(reply, session.Request(OverlayContract.Status()));
+        Assert.Equal(before + 1, port.Writes.Count);
+        Assert.Equal(new[] { 3, 3, 1, 3, 1, 6, 4, 2 }, port.BodyReads);
+    }
+
+    [Fact]
     public void Request_TimesOut_WithoutAReply()
     {
         var (session, _) = Connected(_ => null);

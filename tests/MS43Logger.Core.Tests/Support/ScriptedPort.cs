@@ -96,6 +96,27 @@ internal sealed class ScriptedPort : ISerialPortAdapter
         }
     }
 
+    public int ReadLimit { get; set; } = int.MaxValue;
+    public List<int> BodyReads { get; } = new();
+    public bool TimeoutOnce { get; set; }
+
+    public int Read(byte[] buffer, int offset, int count)
+    {
+        lock (_gate)
+        {
+            BodyReads.Add(count);
+            if (TimeoutOnce)
+            {
+                TimeoutOnce = false;
+                throw new TimeoutException();
+            }
+            if (_receiveBuffer.Count == 0) throw new TimeoutException();
+            var available = Math.Min(Math.Min(_receiveBuffer.Count, count), ReadLimit);
+            for (var i = 0; i < available; i++) buffer[offset + i] = (byte)ReadByte();
+            return available;
+        }
+    }
+
     public void Write(byte[] buffer, int offset, int count)
     {
         var copy = new byte[count];

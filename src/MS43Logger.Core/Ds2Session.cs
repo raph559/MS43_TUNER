@@ -298,17 +298,23 @@ public sealed class Ds2Session : IDisposable, IPayloadSource, IDs2Line
 
     private bool TryReadBytes(byte[] buffer, int offset, int count, DateTime deadline)
     {
-        for (var index = 0; index < count; index++)
+        // Read only the remainder of this frame. A port can return a short block
+        // or time out between blocks without losing the bytes already received.
+        while (count > 0 && DateTime.UtcNow <= deadline)
         {
-            if (!TryReadByte(deadline, out var value))
+            try
             {
-                return false;
+                var read = _port.Read(buffer, offset, count);
+                if (read <= 0) return false;
+                offset += read;
+                count -= read;
             }
-
-            buffer[offset + index] = (byte)value;
+            catch (TimeoutException)
+            {
+            }
         }
 
-        return true;
+        return count == 0;
     }
 
     private bool TryReadByte(DateTime deadline, out int value)
@@ -410,6 +416,16 @@ public interface ISerialPortAdapter : IDisposable
 
     int ReadByte();
 
+    /// <summary>Read up to count bytes, returning the number received. Byte-only adapters need no changes.</summary>
+    int Read(byte[] buffer, int offset, int count)
+    {
+        if (count == 0) return 0;
+        var value = ReadByte();
+        if (value < 0) return 0;
+        buffer[offset] = (byte)value;
+        return 1;
+    }
+
     void Write(byte[] buffer, int offset, int count);
 }
 
@@ -472,6 +488,8 @@ public sealed class SerialPortAdapter : ISerialPortAdapter
     public void DiscardOutBuffer() => _port.DiscardOutBuffer();
 
     public int ReadByte() => _port.ReadByte();
+
+    public int Read(byte[] buffer, int offset, int count) => _port.Read(buffer, offset, count);
 
     public void Write(byte[] buffer, int offset, int count) => _port.Write(buffer, offset, count);
 

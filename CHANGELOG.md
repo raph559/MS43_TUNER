@@ -6,6 +6,10 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+### Changed
+
+- Read DS2 replies in blocks on serial ports to reduce delays during logging and live map detection. Each read stays within the current frame.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
