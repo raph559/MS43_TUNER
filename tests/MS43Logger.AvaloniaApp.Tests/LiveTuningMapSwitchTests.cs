@@ -55,49 +55,58 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
     public async Task MapSwitchUi_ShowsSlotInfo_HidesBenchButtonsOnLiveBuild_AndShowsThemOnBench()
     {
         var (window, shell) = TestShell.Create();
-        window.Show();
-        window.FindControl<ToggleButton>("TabLiveTuning")!.IsChecked = true;
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        try
+        {
+            window.Show();
+            window.FindControl<ToggleButton>("TabLiveTuning")!.IsChecked = true;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        var liveBytes = MakeSwitchBin(MapSwitchMode.Live);
-        var binPath = WriteBin(_folder, "live-switch.bin", liveBytes);
-        await shell.Tune.OpenAsync(binPath, BundledXdf);
+            var liveBytes = MakeSwitchBin(MapSwitchMode.Live);
+            var binPath = WriteBin(_folder, "live-switch.bin", liveBytes);
+            await shell.Tune.OpenAsync(binPath, BundledXdf);
 
-        var ecu = FakeOverlayEcu.MapSwitch((byte[])liveBytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
-        await shell.LiveTuning.AttachLine(ecu);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var ecu = FakeOverlayEcu.MapSwitch((byte[])liveBytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
+            await shell.LiveTuning.AttachLine(ecu);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.True(shell.LiveTuning.HasMapSwitch);
-        Assert.Equal(2, shell.LiveTuning.ActiveSlot);
-        Assert.Null(shell.LiveTuning.BinDiffers);
-        Assert.Contains("Slot 2", shell.LiveTuning.LinkText, StringComparison.Ordinal);
-        Assert.Equal("Slot 2 of 3 · steering-wheel switch", shell.LiveTuning.SlotText);
-        Assert.Equal("slot=2", shell.LiveTuning.CsvCell);
-        Assert.Contains("Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
-        Assert.True(Find.Named<Control>(window, "LiveSlotPanel").IsEffectivelyVisible);
-        Assert.False(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+            Assert.True(shell.LiveTuning.HasMapSwitch);
+            Assert.Equal(2, shell.LiveTuning.ActiveSlot);
+            Assert.Null(shell.LiveTuning.BinDiffers);
+            Assert.Contains("Slot 2", shell.LiveTuning.LinkText, StringComparison.Ordinal);
+            Assert.Equal("Slot 2 of 3 · steering-wheel switch", shell.LiveTuning.SlotText);
+            Assert.Equal("slot=2", shell.LiveTuning.CsvCell);
+            Assert.Contains("Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
+            Assert.True(Find.Named<Control>(window, "LiveSlotPanel").IsEffectivelyVisible);
+            Assert.False(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
 
-        // Switched table vs shared VE header scope.
-        shell.LiveTuning.Selected = shell.LiveTuning.Maps[0];
-        Assert.Contains("Slot 2", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
-        shell.LiveTuning.Selected = shell.LiveTuning.Maps[143];
-        Assert.Contains("Shared", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
+            // Switched table vs shared VE header scope.
+            shell.LiveTuning.Selected = shell.LiveTuning.Maps[0];
+            Assert.Contains("Slot 2", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
+            shell.LiveTuning.Selected = shell.LiveTuning.Maps[143];
+            Assert.Contains("Shared", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
 
-        // Bench mode (0x82) shows the diagnostic selector when stopped & empty.
-        var benchBytes = MakeSwitchBin(MapSwitchMode.Bench);
-        var bench = FakeOverlayEcu.MapSwitch((byte[])benchBytes.Clone(), MapSwitchMode.Bench, initialSlot: 1);
-        bench.Running = false;
-        await shell.LiveTuning.AttachLine(bench);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            // Bench mode (0x82) shows the diagnostic selector when stopped & empty.
+            var benchBytes = MakeSwitchBin(MapSwitchMode.Bench);
+            var bench = FakeOverlayEcu.MapSwitch((byte[])benchBytes.Clone(), MapSwitchMode.Bench, initialSlot: 1);
+            bench.Running = false;
+            await shell.LiveTuning.AttachLine(bench);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.True(shell.LiveTuning.CanShowBenchSlots);
-        Assert.True(shell.LiveTuning.CanSelectBenchSlot);
-        Assert.True(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+            Assert.True(shell.LiveTuning.CanShowBenchSlots);
+            Assert.True(shell.LiveTuning.CanSelectBenchSlot);
+            Assert.True(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
 
-        await shell.LiveTuning.SelectSlotAsync(3);
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Equal(3, shell.LiveTuning.ActiveSlot);
-        Assert.True(shell.LiveTuning.IsSlot3);
+            await shell.LiveTuning.SelectSlotAsync(3);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, shell.LiveTuning.ActiveSlot);
+            Assert.True(shell.LiveTuning.IsSlot3);
+        }
+        finally
+        {
+            shell.LiveTuning.Dispose();
+            shell.Fun.Dispose();
+            window.Close();
+        }
     }
 
     [AvaloniaFact]
@@ -109,7 +118,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         await tune.OpenAsync(binPath, BundledXdf);
         var ecu = FakeOverlayEcu.MapSwitch((byte[])bytes.Clone(), MapSwitchMode.Live, initialSlot: 1);
         var store = new LiveEditStore(Path.Combine(_folder, "live-edits.json"));
-        var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, store);
+        using var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, store);
         await page.AttachLine(ecu);
 
         var origByte0 = bytes[OverlayCatalogue.MapsFw04[0].Address];
@@ -145,7 +154,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         var tune = new TuneViewModel(AppSettings.Load(_folder));
         await tune.OpenAsync(switchBinPath, BundledXdf);
         var ecu = FakeOverlayEcu.MapSwitch((byte[])bytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
-        var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, new LiveEditStore(Path.Combine(_folder, "live-edits.json")));
+        using var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, new LiveEditStore(Path.Combine(_folder, "live-edits.json")));
         await page.AttachLine(ecu);
 
         var slot1Addr = OverlayCatalogue.MapsFw04[0].Address;
