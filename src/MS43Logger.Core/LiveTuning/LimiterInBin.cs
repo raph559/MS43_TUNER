@@ -9,23 +9,27 @@ public static class LimiterInBin
 
     public sealed record Items(XdfTable Gears, XdfConstant Hysteresis, XdfConstant Mode);
 
-    /// <summary>The three XDF items, or null when the XDF lacks one.</summary>
-    public static Items? Find(XdfDefinition xdf)
+    /// <summary>The three XDF items for <paramref name="slot"/> (1..3), or null when the XDF lacks one.</summary>
+    public static Items? Find(XdfDefinition xdf, int slot = 1)
     {
         ArgumentNullException.ThrowIfNull(xdf);
+        OverlayMapSwitch.ValidateSlot(slot);
         static bool At(XdfData data, int address, int count) => data is { ElementBits: 8, Signed: false, IsSupported: true }
             && data.Address is { } actual && BinImage.ToOffset(actual) == address && data.Count == count;
         var gears = xdf.Tables.FirstOrDefault(t => At(t.Z.Data, GearsAt, 6));
-        var hysteresis = xdf.Constants.FirstOrDefault(c => At(c.Data, HysteresisAt, 1));
+        var hysteresisAddress = OverlayMapSwitch.LimiterHysteresisAddress(slot);
+        var hysteresis = xdf.Constants.FirstOrDefault(c => At(c.Data, hysteresisAddress, 1));
+        if (hysteresis is null && slot > 1 && xdf.Constants.FirstOrDefault(c => At(c.Data, HysteresisAt, 1)) is { } slot1Hysteresis)
+            hysteresis = slot1Hysteresis with { Title = $"{slot1Hysteresis.Title} (Slot {slot})", Data = slot1Hysteresis.Data with { Address = hysteresisAddress } };
         var mode = xdf.Constants.FirstOrDefault(c => At(c.Data, ModeAt, 1));
         return gears is null || hysteresis is null || mode is null ? null : new Items(gears, hysteresis, mode);
     }
 
-    /// <summary>The flashed limiter as the bin holds it (the bin carries no "use live settings" flag).</summary>
-    public static LimiterSettings Read(BinImage image)
+    /// <summary>The flashed limiter as the bin holds it for <paramref name="slot"/> (the bin carries no "use live settings" flag).</summary>
+    public static LimiterSettings Read(BinImage image, int slot = 1)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return new LimiterSettings(image.Bytes.Slice(GearsAt, 6).ToArray(), image.Bytes[HysteresisAt], image.Bytes[ModeAt] != 0, false);
+        return OverlayMapSwitch.ReadLimiterFromImage(image.Bytes, slot);
     }
 
     /// <summary>

@@ -215,7 +215,10 @@ internal sealed class TuningPage
             var values = entry is null ? null : _maps.Values;
             var ready = _maps.IsLive && values is not null && entry is not null;
 
-            _picker.Show([], -1, shown: entry is null ? "No live map" : $"{entry.Group} · {entry.Title}");
+            var mapLabel = entry is null ? "No live map"
+                : _maps.HasMapSwitch ? $"{entry.Group} · {entry.Title} ({_maps.SlotScopeText(entry.Index)})"
+                : $"{entry.Group} · {entry.Title}";
+            _picker.Show([], -1, shown: mapLabel);
             _picker.Button.Enabled = !_busy && _maps.Entries.Count > 0;
 
             var on = ready && _maps.IsOn(entry!.Index);
@@ -509,6 +512,8 @@ internal sealed class TuningPage
             actions.Add(("Free this map in the ECU", () => Run(() => _maps.FreeAsync())));
         actions.Add(("Switch everything sent on", () => Run(() => _maps.SetAllAsync(true))));
         actions.Add(("Switch everything sent off", () => Run(() => _maps.SetAllAsync(false))));
+        if (_maps.CanShowBenchSlots)
+            actions.Add(($"Switch bench slot (Slot {_maps.ActiveSlot})…", ShowBenchSlotPicker));
         actions.Add(("Revert the ECU to flashed…", ConfirmRevert));
         actions.Add((_app.Write.Pending is null ? "Make my edits permanent…" : "Finish the calibration write…", () => PermanentDialog.Show(_activity, _app)));
         if (entry.Description.Trim().Length > 0)
@@ -538,6 +543,29 @@ internal sealed class TuningPage
         if (_maps.Copy(cells) is not { } text || Clips is not { } clips) return;
         clips.PrimaryClip = ClipData.NewPlainText("MS43 map cells", text);
         Toast.MakeText(_activity, cells.Rows * cells.Cols > 1 ? $"{cells.Rows} × {cells.Cols} cells copied" : "1 cell copied", ToastLength.Short)!.Show();
+    }
+
+    private void ShowBenchSlotPicker()
+    {
+        if (!_maps.CanSelectBenchSlot)
+        {
+            new AlertDialog.Builder(_activity)
+                .SetTitle("Bench slot selector")!
+                .SetMessage("Stop the engine and revert live edits before switching slots.")!
+                .SetPositiveButton("Close", (IDialogInterfaceOnClickListener?)null)!
+                .Show();
+            return;
+        }
+        string[] labels = ["Slot 1", "Slot 2", "Slot 3"];
+        new AlertDialog.Builder(_activity)
+            .SetTitle($"Switch bench slot (now Slot {_maps.ActiveSlot})")!
+            .SetItems(labels, (_, e) =>
+            {
+                var target = e.Which + 1;
+                if (target != _maps.ActiveSlot) Run(() => _maps.SelectSlotAsync(target));
+            })!
+            .SetNegativeButton("Cancel", (IDialogInterfaceOnClickListener?)null)!
+            .Show();
     }
 
     private void ConfirmRevert() =>

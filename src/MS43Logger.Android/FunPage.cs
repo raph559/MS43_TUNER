@@ -214,7 +214,10 @@ internal sealed class FunPage
             var chosen = features.Single(f => f.Key == _key);
             var hardcut = _key == FunFeatures.Hardcut;
             var group = chosen.IsAvailable && !hardcut;
-            _title.Text = chosen.Title;
+            var perSlot = _key is FunFeatures.LaunchControl or FunFeatures.NoLiftShift or FunFeatures.RollingAntiLag or FunFeatures.Hardcut;
+            _title.Text = _fun.HasMapSwitch
+                ? $"{chosen.Title} · {(perSlot ? $"Slot {_fun.ActiveSlot}" : "Shared")}"
+                : chosen.Title;
             var on = group && _fun.IsOn(_key);
             _state.Text = group ? _fun.StateText(_key) : string.Empty;
             _state.SetTextColor(on ? Ui.NowText : Ui.Ink2);

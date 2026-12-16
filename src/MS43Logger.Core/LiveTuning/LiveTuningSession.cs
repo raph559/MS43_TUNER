@@ -22,6 +22,7 @@ public sealed class LiveTuningSession(IDs2Line line)
     private OverlayClient _client = new(line);
     private IDs2Line _line = line;
     private IReadOnlyList<byte[]>? _knownFlash;
+    private int _knownSlot = 1;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private MapIntent[] _intent = new MapIntent[5];
     private byte[]?[] _sent = new byte[5][];
@@ -31,9 +32,13 @@ public sealed class LiveTuningSession(IDs2Line line)
 
     public event EventHandler<OverlayStatus>? StatusChanged;
 
+    public event EventHandler<int>? SlotChanged;
+
     public event EventHandler<Exception>? Stopped;
 
     public OverlayDetection? Detection { get; private set; }
+    public MapSwitchInfo? MapSwitch => Detection?.MapSwitch;
+    public int ActiveSlot => Detection?.ActiveSlot ?? 1;
     public IReadOnlyList<OverlayMap> Maps => Detection?.Catalogue ?? OverlayContract.Maps;
 
     public OverlayStatus? Last { get; private set; }
@@ -78,14 +83,17 @@ public sealed class LiveTuningSession(IDs2Line line)
         var detection = _client.Detect();
         if (detection.Problem is null)
         {
-            // Another bin flashed since: what was sent belongs to other maps.
-            if (_knownFlash is { } known && (known.Count != detection.Flash.Count || !known.Zip(detection.Flash).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second))))
+            // Another bin flashed or active slot changed since: what was sent belongs to other maps.
+            if (_knownFlash is { } known && (_knownSlot != detection.ActiveSlot
+                || known.Count != detection.Flash.Count || !known.Zip(detection.Flash).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second))))
             {
                 Array.Fill(_intent, MapIntent.None);
                 Array.Fill(_sent, null);
+                _limiterIntent = null;
             }
 
             _knownFlash = detection.Flash;
+            _knownSlot = detection.ActiveSlot;
             if (_intent.Length != detection.Flash.Count)
             {
                 _intent = new MapIntent[detection.Flash.Count];
@@ -112,6 +120,11 @@ public sealed class LiveTuningSession(IDs2Line line)
             await Run(() =>
             {
                 var status = _client.Status();
+                if (SyncSlotIfChanged(status))
+                {
+                    Publish(_client.Status());
+                    return 0;
+                }
                 if (!_adopted)
                 {
                     Adopt(status);
@@ -142,11 +155,18 @@ public sealed class LiveTuningSession(IDs2Line line)
         var snapshot = (byte[])copy.Clone();
         return Run(() =>
         {
-            // A fresh status: the last one can be a second old, from before a key cycle emptied the ECU.
+            // A fresh status: the last one can be a second old, from before a key cycle or slot change.
+            var status = _client.Status();
+            if (SyncSlotIfChanged(status))
+            {
+                Problem = $"The ECU switched to Slot {status.ActiveSlot}. Review the new slot's values before sending.";
+                Publish(_client.Status());
+                return new SendResult(OverlayReason.Session, null);
+            }
             SendResult result;
             try
             {
-                result = _client.Send(table, snapshot, Flash(table), _client.Status());
+                result = _client.Send(table, snapshot, Flash(table), status);
             }
             catch (Exception error) when (error is TimeoutException or InvalidDataException)
             {
@@ -228,13 +248,74 @@ public sealed class LiveTuningSession(IDs2Line line)
     public Task<OverlayReason?> SendLimiterAsync(LimiterSettings settings)
     {
         var snapshot = settings with { GearLimits = settings.GearLimits.ToArray() };
-        return Command(() =>
+        return Run(() =>
         {
-            _client.Status();
+            var status = _client.Status();
+            if (SyncSlotIfChanged(status))
+            {
+                Problem = $"The ECU switched to Slot {status.ActiveSlot}. Review the new slot's limiter before sending.";
+                Publish(_client.Status());
+                return OverlayReason.Session;
+            }
             var refused = _client.SendLimiter(snapshot);
-            if (refused is null) _limiterIntent = snapshot;
+            if (refused is { } reason)
+            {
+                Problem = $"The ECU refused: {reason}.";
+            }
+            else
+            {
+                _limiterIntent = snapshot;
+            }
+
+            Publish(_client.Status());
             return refused;
-        });
+        }, fatalOnly: true);
+    }
+
+    /// <summary>Selects calibration <paramref name="slot"/> via <c>6D 0D</c> (isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    public Task<OverlayReason?> SelectSlotAsync(int slot) => Run<OverlayReason?>(() =>
+    {
+        OverlayMapSwitch.ValidateSlot(slot);
+        var status = _client.Status();
+        if (SyncSlotIfChanged(status) && ActiveSlot == slot)
+        {
+            Publish(_client.Status());
+            return null;
+        }
+        var refused = _client.SelectSlot(slot);
+        if (refused is { } reason)
+        {
+            Problem = $"The ECU refused slot switch: {reason}.";
+            Publish(_client.Status());
+            return reason;
+        }
+
+        ApplySlotState(_client.CurrentSlotState());
+        Problem = null;
+        Publish(_client.Status());
+        return null;
+    }, fatalOnly: true);
+
+    private bool SyncSlotIfChanged(OverlayStatus status)
+    {
+        if (Detection is not { Problem: null, MapSwitch: not null } detection || status.ActiveSlot == detection.ActiveSlot)
+            return false;
+        ApplySlotState(_client.RefreshSlot(status.ActiveSlot));
+        return true;
+    }
+
+    private void ApplySlotState((IReadOnlyList<byte[]> Flash, LimiterSettings? LimiterFlash, int ActiveSlot) state)
+    {
+        if (Detection is not { } detection) return;
+        Detection = detection with { Flash = state.Flash, LimiterFlash = state.LimiterFlash, ActiveSlot = state.ActiveSlot };
+        _knownFlash = state.Flash;
+        _knownSlot = state.ActiveSlot;
+        _limiterFlash = state.LimiterFlash;
+        Array.Fill(_intent, MapIntent.None);
+        Array.Fill(_sent, null);
+        _limiterIntent = null;
+        _adopted = true;
+        SlotChanged?.Invoke(this, state.ActiveSlot);
     }
 
     private Task<OverlayReason?> Command(Func<OverlayReason?> command) => Run(() =>

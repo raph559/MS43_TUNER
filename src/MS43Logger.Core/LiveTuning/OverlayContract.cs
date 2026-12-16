@@ -44,6 +44,9 @@ public sealed record OverlayStatus(int Version, bool Running, bool RicherOnly, I
 {
     /// <summary>Where this overlay's pools are: the status has no minor byte, so the header decides.</summary>
     public OverlayLayout Layout { get; init; } = OverlayLayout.Standard;
+
+    /// <summary>Active calibration slot (1..3) on a three-slot map-switch build; always 1 on standard overlays.</summary>
+    public int ActiveSlot { get; init; } = 1;
 }
 
 /// <summary>A setting with no XDF entry carries its own definition: how the app shows, scales and limits it.</summary>

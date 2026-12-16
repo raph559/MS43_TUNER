@@ -198,9 +198,10 @@ internal sealed class PermanentDialog
     {
         var waiting = _write.Pending is not null;
         var changes = _write.Changes;
+        var slotNote = _app.Fun.HasMapSwitch ? $"Switched maps go into Slot {_app.Fun.ActiveSlot} (shared maps apply to all slots). " : string.Empty;
         var message = waiting
             ? "The ECU gets the calibration of the write that did not finish. Keep the ignition on until it says done."
-            : $"{changes.Count} map{(changes.Count == 1 ? string.Empty : "s")} go into the ECU's calibration. The calibration is backed up on this device first. "
+            : $"{changes.Count} map{(changes.Count == 1 ? string.Empty : "s")} go into the ECU's calibration. {slotNote}The calibration is backed up on this device first. "
               + "Keep the ignition on and the engine off until it says done: about 4 minutes. Then turn the key off and on.";
         new AlertDialog.Builder(_activity)
             .SetTitle(waiting ? "Write again?" : "Write the edits into the ECU?")!

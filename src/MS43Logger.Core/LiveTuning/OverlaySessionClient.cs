@@ -3,13 +3,21 @@ using System.Security.Cryptography;
 namespace MS43Logger.Core.LiveTuning;
 
 /// <summary>The current overlay's live session: its status, its session-stamped commands, the active-map patches and the limiter.</summary>
-internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnlyList<OverlayMap> maps, OverlayLayout? layout = null)
+internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnlyList<OverlayMap> maps, OverlayLayout? layout = null, int? expectedSlot = null)
 {
     public int Version { get; } = version;
     public OverlayLayout Layout { get; } = layout ?? OverlayLayout.Standard;
+    public int? ExpectedSlot { get; set; } = expectedSlot;
     private uint _session, _revision;
     private readonly byte[]?[] _copies = new byte[maps.Count][];
     private long? _lastPatchEnded;
+
+    public void ResetSession()
+    {
+        _session = 0;
+        _revision = 0;
+        Array.Clear(_copies);
+    }
 
     public OverlayStatus Status()
     {
@@ -122,6 +130,19 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
         return actual.AsSpan().SequenceEqual(bytes) ? null : OverlayReason.Integrity;
     }
 
+    public OverlayReason? SelectSlot(int slot)
+    {
+        OverlayMapSwitch.ValidateSlot(slot);
+        EnsureSession();
+        if (_revision == uint.MaxValue) throw new InvalidOperationException("Live revision exhausted; reconnect before selecting a slot.");
+        var reply = OverlayProtocol.SelectSlotResponse(line.Request(OverlayProtocol.SelectSlot(slot, _session, _revision)));
+        if (reply.Reason is { } reason) return reason;
+        if (reply.Slot != slot) throw new InvalidDataException($"The ECU selected Slot {reply.Slot} instead of Slot {slot}.");
+        ResetSession();
+        ExpectedSlot = slot;
+        return null;
+    }
+
     // As Run: a missing reply can mean a lost request or a patch that landed, so the revision decides before any resend.
     // A patch that landed is confirmed by <paramref name="landed"/>; without it the caller reads the bytes back itself.
     private OverlayReason? Patch(byte[] packet, Func<OverlayStatus, bool>? landed = null)
@@ -164,8 +185,14 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
         if (_session != 0) return;
         uint token;
         do { token = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)); } while (token == 0);
-        var result = OverlayProtocol.Response(line.Request(OverlayProtocol.Open(token)));
-        if (result.Reason is not null || result.Revision != 0) throw new InvalidDataException("The ECU did not open the requested live session.");
+        var result = OverlayProtocol.Response(line.Request(OverlayProtocol.Open(token, ExpectedSlot)));
+        if (result.Reason is not null || result.Revision != 0)
+        {
+            var detail = ExpectedSlot is { } slot && result.Reason == OverlayReason.Range
+                ? $"The ECU's active slot did not match Slot {slot}."
+                : "The ECU did not open the requested live session.";
+            throw new InvalidDataException(detail);
+        }
         _session = token; _revision = 0;
     }
 }

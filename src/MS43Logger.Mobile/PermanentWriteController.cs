@@ -162,28 +162,55 @@ public sealed class PermanentWriteController
         var page = _fun.Page!.Image.Bytes.ToArray();
         var flash = _fun.Flash!.ToArray();
         var edited = Edited().Where(InCalibration).ToArray();
+        var mapSwitch = _fun.MapSwitch;
+        var activeSlot = _fun.ActiveSlot;
         return RunAsync(line =>
         {
+            if (mapSwitch is not null && OverlayMapSwitch.ReadSlot(line, mapSwitch) != activeSlot)
+                throw new InvalidDataException($"The ECU's active slot is no longer Slot {activeSlot}. Reconnect, then try again. Nothing was written.");
             var writer = new CalibrationWriter(line);
             Report("Reading the ECU's calibration for the backup", 0);
             var backup = ReadWithProgress(line);
             CalibrationWriter.CheckImage(backup);
             SaveBackup(backup);
+            if (mapSwitch is not null)
+            {
+                var markerOffset = OverlayMapSwitch.CalibrationMarkerAddress - CalibrationWriter.Start;
+                if (!backup.AsSpan(markerOffset, 8).SequenceEqual(OverlayMapSwitch.Marker(mapSwitch.Mode)))
+                    throw new InvalidDataException("The ECU's calibration does not carry the expected map-switch marker. Nothing was written.");
+            }
             var sums = CalibrationChecksums.Read(line.Read);
             if (!sums.Verify(backup))
                 throw new InvalidDataException("This ECU's calibration does not match its own checksums as this app computes them. Nothing was written.");
             var image = (byte[])backup.Clone();
             foreach (var map in edited)
             {
-                var at = (map.Address & 0x7FFFF) - CalibrationWriter.Start;
-                if (!image.AsSpan(at, map.Bytes).SequenceEqual(flash[map.Index]))
-                    throw new InvalidDataException($"{TitleOf(map)} in the ECU is not what it was at the connect. Reconnect, then try again. Nothing was written.");
-                page.AsSpan(map.Address & 0x7FFFF, map.Bytes).CopyTo(image.AsSpan(at));
+                if (mapSwitch is not null && activeSlot > 1 && OverlayMapSwitch.IsSwitchedGroup(map.Index))
+                {
+                    for (var i = 0; i < map.Bytes; i++)
+                    {
+                        var at = OverlayMapSwitch.EffectiveGroupByteAddress(map.Index, i, activeSlot) - CalibrationWriter.Start;
+                        if (image[at] != flash[map.Index][i])
+                            throw new InvalidDataException($"{TitleOf(map)} in the ECU is not what it was at the connect. Reconnect, then try again. Nothing was written.");
+                        image[at] = page[(map.Address & 0x7FFFF) + i];
+                    }
+                }
+                else
+                {
+                    var target = mapSwitch is not null && activeSlot > 1 && OverlayMapSwitch.TableAddress(map.Index, activeSlot) is { } slotAddress
+                        ? slotAddress
+                        : map.Address & 0x7FFFF;
+                    var at = target - CalibrationWriter.Start;
+                    if (!image.AsSpan(at, map.Bytes).SequenceEqual(flash[map.Index]))
+                        throw new InvalidDataException($"{TitleOf(map)} in the ECU is not what it was at the connect. Reconnect, then try again. Nothing was written.");
+                    page.AsSpan(map.Address & 0x7FFFF, map.Bytes).CopyTo(image.AsSpan(at));
+                }
             }
             sums.Fix(image);
             CalibrationWriter.CheckImage(image);
             Write(writer, image);
-            return $"{edited.Length} map{(edited.Length == 1 ? string.Empty : "s")} written into the calibration.";
+            var slotNote = mapSwitch is not null ? $" (Slot {activeSlot})" : string.Empty;
+            return $"{edited.Length} map{(edited.Length == 1 ? string.Empty : "s")} written into the calibration{slotNote}.";
         });
     }
 

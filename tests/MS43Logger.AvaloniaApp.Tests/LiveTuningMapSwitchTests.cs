@@ -1,0 +1,191 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless.XUnit;
+using MS43Logger.Core.LiveTuning;
+using MS43Logger.Core.Tests;
+using MS43Logger.Core.Tuning;
+
+namespace MS43Logger.AvaloniaApp.Tests;
+
+public sealed class LiveTuningMapSwitchTests : IDisposable
+{
+    private readonly string _folder = TestShell.NewFolder();
+    private static readonly string BundledXdf = FindBundledXdf();
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
+    }
+
+    private static string FindBundledXdf()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var path = Path.Combine(dir.FullName, "definitions", "Siemens_MS43_MS43X001_512K_v1.0.0.xdf");
+            if (File.Exists(path)) return path;
+        }
+        throw new FileNotFoundException("Bundled MS43X001 XDF not found.");
+    }
+
+    private static string WriteBin(string folder, string name, byte[] bytes)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    private static byte[] MakePlainBin()
+    {
+        var bytes = FakeOverlayEcu.CurrentImage();
+        Encoding.ASCII.GetBytes("ca43X001.DAT").CopyTo(bytes, 0x70040);
+        return bytes;
+    }
+
+    private static byte[] MakeSwitchBin(MapSwitchMode mode = MapSwitchMode.Live, bool distinctBanks = true)
+    {
+        var bytes = FakeOverlayEcu.MapSwitchImage(mode, distinctBanks: distinctBanks);
+        Encoding.ASCII.GetBytes("ca43X001.DAT").CopyTo(bytes, 0x70040);
+        "LTOV"u8.CopyTo(bytes.AsSpan(0x4B544));
+        return bytes;
+    }
+
+    [AvaloniaFact]
+    public async Task MapSwitchUi_ShowsSlotInfo_HidesBenchButtonsOnLiveBuild_AndShowsThemOnBench()
+    {
+        var (window, shell) = TestShell.Create();
+        window.Show();
+        window.FindControl<ToggleButton>("TabLiveTuning")!.IsChecked = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var liveBytes = MakeSwitchBin(MapSwitchMode.Live);
+        var binPath = WriteBin(_folder, "live-switch.bin", liveBytes);
+        await shell.Tune.OpenAsync(binPath, BundledXdf);
+
+        var ecu = FakeOverlayEcu.MapSwitch((byte[])liveBytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
+        await shell.LiveTuning.AttachLine(ecu);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.True(shell.LiveTuning.HasMapSwitch);
+        Assert.Equal(2, shell.LiveTuning.ActiveSlot);
+        Assert.Null(shell.LiveTuning.BinDiffers);
+        Assert.Contains("Slot 2", shell.LiveTuning.LinkText, StringComparison.Ordinal);
+        Assert.Equal("Slot 2 of 3 · steering-wheel switch", shell.LiveTuning.SlotText);
+        Assert.Equal("slot=2", shell.LiveTuning.CsvCell);
+        Assert.Contains("Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
+        Assert.True(Find.Named<Control>(window, "LiveSlotPanel").IsEffectivelyVisible);
+        Assert.False(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+
+        // Switched table vs shared VE header scope.
+        shell.LiveTuning.Selected = shell.LiveTuning.Maps[0];
+        Assert.Contains("Slot 2", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
+        shell.LiveTuning.Selected = shell.LiveTuning.Maps[143];
+        Assert.Contains("Shared", shell.LiveTuning.SelectedHeaderText, StringComparison.Ordinal);
+
+        // Bench mode (0x82) shows the diagnostic selector when stopped & empty.
+        var benchBytes = MakeSwitchBin(MapSwitchMode.Bench);
+        var bench = FakeOverlayEcu.MapSwitch((byte[])benchBytes.Clone(), MapSwitchMode.Bench, initialSlot: 1);
+        bench.Running = false;
+        await shell.LiveTuning.AttachLine(bench);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.True(shell.LiveTuning.CanShowBenchSlots);
+        Assert.True(shell.LiveTuning.CanSelectBenchSlot);
+        Assert.True(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+
+        await shell.LiveTuning.SelectSlotAsync(3);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(3, shell.LiveTuning.ActiveSlot);
+        Assert.True(shell.LiveTuning.IsSlot3);
+    }
+
+    [AvaloniaFact]
+    public async Task IdenticalSlot1AndSlot2_KeepEditsIsolatedPerSlot_AndRebuildsOnSwitch()
+    {
+        var bytes = MakeSwitchBin(MapSwitchMode.Live, distinctBanks: false);
+        var binPath = WriteBin(_folder, "same-banks.bin", bytes);
+        var tune = new TuneViewModel(AppSettings.Load(_folder));
+        await tune.OpenAsync(binPath, BundledXdf);
+        var ecu = FakeOverlayEcu.MapSwitch((byte[])bytes.Clone(), MapSwitchMode.Live, initialSlot: 1);
+        var store = new LiveEditStore(Path.Combine(_folder, "live-edits.json"));
+        var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, store);
+        await page.AttachLine(ecu);
+
+        var origByte0 = bytes[OverlayCatalogue.MapsFw04[0].Address];
+        page.Selected = page.Maps[0];
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 2)), page.Editor.Message);
+        Assert.Equal((byte)(origByte0 + 2), page.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
+
+        // Switch to Slot 2 on the car: Slot 2 starts from flash (not Slot 1's edit) and shows no spurious KeptForOtherFlash.
+        Assert.True(ecu.SwitchSlotOnCar(2));
+        await page.TickAsync();
+        Assert.Equal(2, page.ActiveSlot);
+        Assert.Equal(origByte0, page.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
+        Assert.Null(page.KeptForOtherFlash);
+
+        // Edit Slot 2 differently (+4), then switch back to Slot 1: Slot 1's +2 edit comes back cleanly.
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 4)), page.Editor.Message);
+        Assert.Equal((byte)(origByte0 + 4), page.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
+
+        Assert.True(ecu.SwitchSlotOnCar(1));
+        await page.TickAsync();
+        Assert.Equal(1, page.ActiveSlot);
+        Assert.Equal((byte)(origByte0 + 2), page.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
+    }
+
+    [AvaloniaFact]
+    public async Task CopyToTuneAndLimiter_InSlot2_WritesSlot2Bank_AndRefusesPlainBin()
+    {
+        var bytes = MakeSwitchBin(MapSwitchMode.Live, distinctBanks: true);
+        var switchBinPath = WriteBin(_folder, "switch.bin", bytes);
+        var plainBinPath = WriteBin(_folder, "plain.bin", MakePlainBin());
+        var tune = new TuneViewModel(AppSettings.Load(_folder));
+        await tune.OpenAsync(switchBinPath, BundledXdf);
+        var ecu = FakeOverlayEcu.MapSwitch((byte[])bytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
+        var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, new LiveEditStore(Path.Combine(_folder, "live-edits.json")));
+        await page.AttachLine(ecu);
+
+        var slot1Addr = OverlayCatalogue.MapsFw04[0].Address;
+        var slot2Addr = OverlayMapSwitch.TableAddress(0, 2)!.Value;
+        var slot1Before = tune.Document!.Image.Bytes[slot1Addr];
+        var slot2Before = tune.Document.Image.Bytes[slot2Addr];
+
+        // Edit ign98_pl in Slot 2 and send live.
+        page.Selected = page.Maps[0];
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 3)), page.Editor.Message);
+        Assert.True(await page.SendAsync(page.Maps[0]), page.Problem);
+
+        // Copy to Tune writes to Slot 2's bank (0x71480) and leaves Slot 1 (0x77315) untouched.
+        Assert.Null(await page.CopyToTuneAsync([page.Maps[0]]));
+        Assert.Equal(slot1Before, tune.Document.Image.Bytes[slot1Addr]);
+        Assert.Equal((byte)(slot2Before + 3), tune.Document.Image.Bytes[slot2Addr]);
+
+        // Limiter hysteresis copy writes to Slot 2's hysteresis (0x71429), leaving Slot 1 (0x70BFF) untouched.
+        var slot1HystBefore = tune.Document.Image.Bytes[LimiterInBin.HysteresisAt];
+        page.LimiterHysteresis = "128";
+        page.LimiterEnabled = true;
+        await page.SendLimiterAsync();
+        page.CopyLimiterToTune();
+        Assert.Equal(slot1HystBefore, tune.Document.Image.Bytes[LimiterInBin.HysteresisAt]);
+        Assert.Equal((byte)4, tune.Document.Image.Bytes[OverlayMapSwitch.LimiterHysteresisAddress(2)]);
+
+        // Undo reverses the copy cleanly.
+        Assert.True(tune.History!.Undo());
+
+        // Switching the Tune tab to a plain (non-map-switch) bin safely refuses Slot 2 copies.
+        await tune.OpenAsync(plainBinPath, BundledXdf);
+        var plainBefore = tune.Document!.Image.ToArray();
+        var refusal = await page.CopyToTuneAsync([page.Maps[0]]);
+        Assert.NotNull(refusal);
+        Assert.StartsWith("Nothing was copied", refusal, StringComparison.Ordinal);
+        Assert.Equal(plainBefore, tune.Document.Image.ToArray());
+
+        page.CopyLimiterToTune();
+        Assert.StartsWith("Nothing was copied", page.Problem, StringComparison.Ordinal);
+        Assert.Equal(plainBefore, tune.Document.Image.ToArray());
+    }
+}

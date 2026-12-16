@@ -140,7 +140,9 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         Mode = live ? FunMode.Live : bin is not null ? FunMode.Bin : FunMode.None;
         ModeText = Mode switch
         {
-            FunMode.Live => $"Car connected · editing live ({LiveTuning.OverlayLabel})",
+            FunMode.Live => LiveTuning.HasMapSwitch
+                ? $"Car connected · editing live ({LiveTuning.OverlayLabel} · Slot {LiveTuning.ActiveSlot})"
+                : $"Car connected · editing live ({LiveTuning.OverlayLabel})",
             FunMode.Bin => $"No car · editing the open bin {System.IO.Path.GetFileName(bin!.Path) ?? "(unsaved)"}"
                 + (LiveTuning.ReadOnlyReason is { } why && why != "Not connected." && why != "Open the car's bin on the Tune tab." ? $" · live unavailable: {why}" : string.Empty),
             _ => "Open the car's bin on the Tune tab.",
@@ -381,7 +383,8 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     private void OnLiveChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(LiveTuningViewModel.HasVerifiedCatalogue) or nameof(LiveTuningViewModel.ReadOnlyReason)
-            or nameof(LiveTuningViewModel.IsReadOnly) or nameof(LiveTuningViewModel.Maps) or nameof(LiveTuningViewModel.LimiterMode))
+            or nameof(LiveTuningViewModel.IsReadOnly) or nameof(LiveTuningViewModel.Maps) or nameof(LiveTuningViewModel.LimiterMode)
+            or nameof(LiveTuningViewModel.ActiveSlot) or nameof(LiveTuningViewModel.HasMapSwitch))
             Refresh(rebuild: false);
     }
 

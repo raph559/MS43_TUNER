@@ -16,11 +16,29 @@ public static class OverlayProtocol
     public const int MostWrite = 64;
     public const int MinimumPatchGapMilliseconds = 100;
 
-    public static byte[] Open(uint session)
+    public static byte[] Open(uint session, int? slot = null)
     {
         if (session == 0) throw new ArgumentOutOfRangeException(nameof(session));
+        if (slot is { } expected)
+        {
+            OverlayMapSwitch.ValidateSlot(expected);
+            var extended = new byte[7] { 0x6D, 10, 0, 0, 0, 0, (byte)expected };
+            Put(extended, 2, session);
+            return extended;
+        }
         var bytes = new byte[6] { 0x6D, 10, 0, 0, 0, 0 };
         Put(bytes, 2, session);
+        return bytes;
+    }
+
+    /// <summary>Diagnostic slot select (<c>6D 0D</c>, isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    public static byte[] SelectSlot(int slot, uint session, uint revision)
+    {
+        OverlayMapSwitch.ValidateSlot(slot);
+        if (session == 0) throw new ArgumentOutOfRangeException(nameof(session));
+        var bytes = new byte[11] { 0x6D, 13, 0, 0, 0, 0, 0, 0, 0, 0, (byte)slot };
+        Put(bytes, 2, session);
+        Put(bytes, 6, revision);
         return bytes;
     }
 
@@ -53,6 +71,15 @@ public static class OverlayProtocol
     {
         OverlayContract.ValidateFrame(response);
         if (response.Length == 8 && response[2] == 0xA0) return (null, Get(response, 3));
+        return (OverlayContract.Refusal(response), 0);
+    }
+
+    /// <summary>Parses a <c>6D 0D</c> bench slot-select reply: 5-byte <c>A0 &lt;slot&gt;</c> on acceptance, or a B0/B1 refusal.</summary>
+    public static (OverlayReason? Reason, int Slot) SelectSlotResponse(byte[] response)
+    {
+        OverlayContract.ValidateFrame(response);
+        if (response.Length == 5 && response[2] == 0xA0 && response[3] is >= OverlayMapSwitch.MinSlot and <= OverlayMapSwitch.MaxSlot)
+            return (null, response[3]);
         return (OverlayContract.Refusal(response), 0);
     }
 

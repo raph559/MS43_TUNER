@@ -6,6 +6,10 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+### Added
+
+- **Slot-aware live tuning for firmware 0.4 three-slot map switch (`H4SW`)**: detects the optional [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM/blob/main/docs/map-switch.md) three-slot map switch (HRT Performance R1.2 MIT integration contributed by [@IvanFogel](https://github.com/IvanFogel)), reads per-slot flash baselines and limiter hysteresis, sends slot-bound `6D 0A` session opens, reloads automatically when the car switches slots (re-arming the live cursor watch and isolating per-slot saved edits), routes Desktop Copy-to-Tune and Android permanent calibration writes to the active slot's calibration bank, and exposes the bench-only `6D 0D` slot selector when mode `0x82` is detected.
+
 ## [0.4.0] - 2026-12-16
 
 MS43 Tuner, the custom firmware and the emulator now share `0.4` release numbering (firmware `0.4` corresponds to overlay `11.1`, and firmware `0.3` to `v11.0`).

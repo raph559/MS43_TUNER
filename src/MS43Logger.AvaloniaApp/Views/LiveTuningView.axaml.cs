@@ -102,6 +102,14 @@ public partial class LiveTuningView : UserControl
         }
     }
 
+    private async void Slot_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Page is { } page && sender is Button { Tag: string tag } && int.TryParse(tag, out var slot))
+        {
+            await page.SelectSlotAsync(slot);
+        }
+    }
+
     private async void Free_Click(object? sender, RoutedEventArgs e)
     {
         if (Page is { } page)

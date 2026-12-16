@@ -37,6 +37,10 @@ public sealed class FunController
     private CalibrationDocument? _page;
     private EditHistory? _history;
     private IReadOnlyList<byte[]>? _flash;
+    private int _pageSlot = 1;
+    private byte[]? _lastHeader;
+    private byte[]? _lastName;
+    private IReadOnlyList<(int Offset, byte[] Bytes)>? _lastLinked;
     private int _attachments;
     private bool _ticking;
     private readonly Dictionary<string, IReadOnlyList<FieldEditor>> _fields = new();
@@ -110,12 +114,29 @@ public sealed class FunController
 
     public string? OverlayLabel => _session?.Detection?.Header?.Name;
 
+    public MapSwitchInfo? MapSwitch => _session?.MapSwitch;
+
+    public bool HasMapSwitch => MapSwitch is not null;
+
+    public int ActiveSlot => _session?.ActiveSlot ?? 1;
+
+    public bool CanShowBenchSlots => MapSwitch is { SupportsBenchSelect: true };
+
+    public bool CanSelectBenchSlot => CanShowBenchSlots && IsLive
+        && Status is { Running: false } status
+        && status.Tables.All(entry => entry.State == OverlayState.Free)
+        && status.Limiter is not { Confirmed: true };
+
+    public string SlotText => MapSwitch is { } mapSwitch ? $"Slot {ActiveSlot} of 3 · {mapSwitch.ModeLabel}" : string.Empty;
+
     /// <summary>The first gear's rev limit as flashed in this ECU, in rpm, for the dial's band; null until it is read.</summary>
     public double? FlashedRevLimit => _line is not null && _session?.Detection?.LimiterFlash is { GearLimits: [var first, ..] } ? first * 32 : null;
 
     /// <summary>"Firmware v10.4 found · engine running" or empty.</summary>
     public string LinkText => _line is not null && _session?.Detection?.Header is { } header
-        ? $"{header.Title} found" + (Status is { } status ? $" · engine {(status.Running ? "running" : "stopped")}" : string.Empty)
+        ? $"{header.Title} found"
+            + (HasMapSwitch ? $" · Slot {ActiveSlot}" : string.Empty)
+            + (Status is { } status ? $" · engine {(status.Running ? "running" : "stopped")}" : string.Empty)
         : string.Empty;
 
     /// <summary>The live page: the ECU's flashed maps and groups with the edits made here.</summary>
@@ -253,10 +274,14 @@ public sealed class FunController
                         LinkedConstants.Select(data => (Offset: BinImage.ToOffset(data.Address!.Value),
                             Bytes: line.Read(BinImage.ToOffset(data.Address!.Value), data.Count * data.ElementBytes))).ToArray()));
                     if (attachment != _attachments) return;
-                    var built = _page is null || _flash is null || !SameFlash(_flash, detection.Flash);
+                    _lastHeader = header;
+                    _lastName = name;
+                    _lastLinked = linked;
+                    var built = _page is null || _flash is null || _pageSlot != detection.ActiveSlot || !SameFlash(_flash, detection.Flash);
                     if (built) BuildPage(detection, header, name, linked);
                     await session.TickAsync();
                     if (attachment != _attachments) return;
+                    SyncPageIfSlotChanged();
                     if (built) AdoptWhatTheEcuHolds(session);
                 }
             }
@@ -303,6 +328,7 @@ public sealed class FunController
             _ticking = false;
         }
 
+        SyncPageIfSlotChanged();
         if (session.Problem is { } problem && problem != _shownProblem)
         {
             Problem = problem;
@@ -353,10 +379,13 @@ public sealed class FunController
         {
             var copy = PageCopy(map);
             string? failure = null;
+            var slotBefore = ActiveSlot;
             try
             {
                 var result = await session.SendAsync(map.Index, copy);
-                if (result.Refused is { } reason) failure = $"The ECU refused: {Describe(reason)}.";
+                SyncPageIfSlotChanged();
+                if (result.Refused is { } reason)
+                    failure = ActiveSlot != slotBefore && session.Problem is { } slotMsg ? slotMsg : $"The ECU refused: {Describe(reason)}.";
                 else if (result.FreeFirst is not null) failure = session.Problem ?? "It does not fit in the ECU's copy area.";
             }
             catch (TimeoutException) { failure = "The ECU did not answer. Try again."; }
@@ -443,13 +472,49 @@ public sealed class FunController
 
             var settings = new LimiterSettings(LimiterGears.Select(Raw).ToArray(), Raw(LimiterHysteresis), LimiterMode == 1, LimiterEnabled);
             settings.Payload();
+            var slotBefore = ActiveSlot;
             var refused = await session.SendLimiterAsync(settings);
-            Problem = refused is { } reason ? $"The ECU refused: {Describe(reason)}." : null;
+            SyncPageIfSlotChanged();
+            Problem = refused is { } reason
+                ? (ActiveSlot != slotBefore && session.Problem is { } slotMsg ? slotMsg : $"The ECU refused: {Describe(reason)}.")
+                : null;
         }
         catch (Exception error) when (error is ArgumentException or EditRefusedException) { Problem = error.Message; }
         catch (TimeoutException) { Problem = "The ECU did not answer. Try again."; }
         catch (Exception error) when (error is InvalidDataException or InvalidOperationException) { Problem = session.Problem ?? error.Message; }
         Raise();
+    }
+
+    /// <summary>Selects calibration <paramref name="slot"/> (1..3) via <c>6D 0D</c> on isolated bench builds (<c>H4SW</c> mode <c>0x82</c>).</summary>
+    public async Task<bool> SelectSlotAsync(int slot)
+    {
+        if (_session is not { } session || !IsLive || !CanShowBenchSlots)
+        {
+            Problem = "Diagnostic slot selection is available only on isolated bench builds.";
+            Raise();
+            return false;
+        }
+
+        string? failure = null;
+        try
+        {
+            if (await session.SelectSlotAsync(slot) is { } reason) failure = $"The ECU refused: {Describe(reason)}.";
+            SyncPageIfSlotChanged();
+        }
+        catch (TimeoutException) { failure = "The ECU did not answer. Try again."; }
+        catch (Exception error) when (error is InvalidDataException or InvalidOperationException or ArgumentOutOfRangeException) { failure = session.Problem ?? error.Message; }
+        Problem = failure;
+        Raise();
+        return failure is null;
+    }
+
+    internal void SyncPageIfSlotChanged()
+    {
+        if (_session?.Detection is not { Problem: null } detection || _page is null || _lastHeader is null || _lastName is null || _lastLinked is null)
+            return;
+        if (_pageSlot == detection.ActiveSlot && _flash is not null && SameFlash(_flash, detection.Flash))
+            return;
+        BuildPage(detection, _lastHeader, _lastName, _lastLinked);
     }
 
     // ---- internals ----
@@ -489,6 +554,7 @@ public sealed class FunController
         _page = CalibrationDocument.FromParts(_xdf, BinImage.FromBytes(bytes, "ecu"), null);
         _history = new EditHistory(_page);
         _flash = detection.Flash;
+        _pageSlot = detection.ActiveSlot;
         _fields.Clear();
         RestoreKeptEdits(detection.Flash);
         _page.Changed += OnPageChanged;
@@ -508,7 +574,7 @@ public sealed class FunController
     /// <summary>Why the edits could not be kept, when the last save failed; null otherwise.</summary>
     public string? KeepProblem { get; private set; }
 
-    private static string KeepKey(OverlayMap map, byte[] flash) => map.Key + ":" + LiveEditStore.FlashKey([flash]);
+    private string KeepKey(OverlayMap map, byte[] flash) => OverlayMapSwitch.KeepKey(map, flash, MapSwitch, _pageSlot);
 
     /// <summary>
     /// Edits are kept per map, against that map's flashed bytes: after another bin is flashed, the edits of the maps it

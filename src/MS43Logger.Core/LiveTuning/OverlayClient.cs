@@ -5,7 +5,8 @@ namespace MS43Logger.Core.LiveTuning;
 /// overlay is not there ("not found"), is an unsupported version, or is not the one this app knows ("not understood").
 /// </summary>
 public sealed record OverlayDetection(OverlayHeader? Header, IReadOnlyList<byte[]> Flash, string? Problem,
-    IReadOnlyList<OverlayMap>? Catalogue = null, LimiterSettings? LimiterFlash = null);
+    IReadOnlyList<OverlayMap>? Catalogue = null, LimiterSettings? LimiterFlash = null,
+    MapSwitchInfo? MapSwitch = null, int ActiveSlot = 1);
 
 /// <summary>A send's outcome: null and null when the map is live; else the refusal, or the map to free first when it does not fit.</summary>
 public sealed record SendResult(OverlayReason? Refused, int? FreeFirst);
@@ -17,16 +18,28 @@ public sealed record SendResult(OverlayReason? Refused, int? FreeFirst);
 public sealed class OverlayClient(IDs2Line line)
 {
     private readonly IDs2Line _line = line ?? throw new ArgumentNullException(nameof(line));
-    private IReadOnlyList<byte[]>? _flash;
+    private byte[][]? _flash;
+    private LimiterSettings? _limiterFlash;
+    private MapSwitchInfo? _mapSwitch;
+    private int _activeSlot = 1;
     private OverlaySessionClient? _client;
     private IReadOnlyList<OverlayMap> _maps = OverlayCatalogue.Maps;
     private OverlayStatus? _raw, _view;
     private readonly Dictionary<int, byte[]> _zones = new();
 
+    /// <summary>Detected three-slot map-switch extension, or null on standard overlays.</summary>
+    public MapSwitchInfo? MapSwitch => _mapSwitch;
+
+    /// <summary>The active calibration slot (1..3) whose flashed baselines this client currently holds.</summary>
+    public int ActiveSlot => _activeSlot;
+
     /// <summary>Reads the header, verified catalogue and flashed maps. Sends no 0x6D.</summary>
     public OverlayDetection Detect()
     {
         _flash = null;
+        _limiterFlash = null;
+        _mapSwitch = null;
+        _activeSlot = 1;
         _client = null;
         _raw = _view = null;
         _zones.Clear();
@@ -57,15 +70,31 @@ public sealed class OverlayClient(IDs2Line line)
             return new OverlayDetection(header, Array.Empty<byte[]>(), "not understood");
         }
 
-        var flash = new byte[_maps.Count][];
-        for (var i = 0; i < _maps.Count; i++)
-            flash[i] = OverlayZones.IsZone(i)
-                ? flash[OverlayZones.VeOf(i)].AsSpan(0, _maps[i].Bytes).ToArray()
-                : _line.Read(_maps[i].Address, _maps[i].Bytes);
-        _flash = flash;
-        var limiter = LimiterSettings.Read([.. _line.Read(0x75D47, 6), _line.Read(0x70BFF, 1)[0], _line.Read(0x7131E, 1)[0]]);
-        _client = new OverlaySessionClient(_line, header.Version, _maps, OverlayLayout.For(header));
-        return new OverlayDetection(header, flash.Select(bytes => (byte[])bytes.Clone()).ToArray(), null, _maps, limiter);
+        _mapSwitch = OverlayMapSwitch.Detect(_line, header, out var switchProblem);
+        if (switchProblem is not null)
+        {
+            return new OverlayDetection(header, Array.Empty<byte[]>(), switchProblem);
+        }
+
+        if (_mapSwitch is { } mapSwitch)
+        {
+            _activeSlot = OverlayMapSwitch.ReadSlot(_line, mapSwitch);
+            _flash = OverlayMapSwitch.ReadAllFlash(_line, _maps, _activeSlot);
+            _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, _activeSlot);
+        }
+        else
+        {
+            var flash = new byte[_maps.Count][];
+            for (var i = 0; i < _maps.Count; i++)
+                flash[i] = OverlayZones.IsZone(i)
+                    ? flash[OverlayZones.VeOf(i)].AsSpan(0, _maps[i].Bytes).ToArray()
+                    : _line.Read(_maps[i].Address, _maps[i].Bytes);
+            _flash = flash;
+            _limiterFlash = LimiterSettings.Read([.. _line.Read(0x75D47, 6), _line.Read(0x70BFF, 1)[0], _line.Read(0x7131E, 1)[0]]);
+        }
+
+        _client = new OverlaySessionClient(_line, header.Version, _maps, OverlayLayout.For(header), _mapSwitch is null ? null : _activeSlot);
+        return new OverlayDetection(header, CloneFlash(), null, _maps, _limiterFlash, _mapSwitch, _activeSlot);
     }
 
     /// <summary>The refusal for an overlay of an unsupported version: the app sends it nothing.</summary>
@@ -78,7 +107,47 @@ public sealed class OverlayClient(IDs2Line line)
     /// CRC of the 512 bytes rebuilt from the flash and the zone, <see cref="OverlayEntry.ViaZone"/> set and its active
     /// <see cref="OverlayEntry.ZoneId"/>; the zone keeps its own entry, which is what holds the RAM.
     /// </summary>
-    public OverlayStatus Status() => View(Client().Status());
+    public OverlayStatus Status()
+    {
+        var raw = Client().Status();
+        if (_mapSwitch is { } mapSwitch)
+            raw = raw with { ActiveSlot = OverlayMapSwitch.ReadSlot(_line, mapSwitch) };
+        return View(raw);
+    }
+
+    /// <summary>Re-reads switched flash baselines and limiter hysteresis for <paramref name="slot"/> and binds future sessions to it.</summary>
+    public (IReadOnlyList<byte[]> Flash, LimiterSettings LimiterFlash, int ActiveSlot) RefreshSlot(int slot)
+    {
+        if (_mapSwitch is null || _flash is null)
+            throw new InvalidOperationException("No three-slot map-switch overlay was detected on this ECU.");
+        OverlayMapSwitch.ValidateSlot(slot);
+        OverlayMapSwitch.RefreshSwitchedFlash(_line, _maps, _flash, slot);
+        _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, slot);
+        _activeSlot = slot;
+        _zones.Clear();
+        _raw = _view = null;
+        var client = Client();
+        client.ResetSession();
+        client.ExpectedSlot = slot;
+        return (CloneFlash(), _limiterFlash, _activeSlot);
+    }
+
+    /// <summary>Selects <paramref name="slot"/> via <c>6D 0D</c> (isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    public OverlayReason? SelectSlot(int slot)
+    {
+        if (_mapSwitch is not { SupportsBenchSelect: true })
+            throw new InvalidOperationException("This ECU firmware does not support diagnostic slot selection.");
+        OverlayMapSwitch.ValidateSlot(slot);
+        var refused = Client().SelectSlot(slot);
+        if (refused is not null) return refused;
+        RefreshSlot(slot);
+        return null;
+    }
+
+    internal (IReadOnlyList<byte[]> Flash, LimiterSettings? LimiterFlash, int ActiveSlot) CurrentSlotState() =>
+        (CloneFlash(), _limiterFlash, _activeSlot);
+
+    private byte[][] CloneFlash() => _flash!.Select(bytes => (byte[])bytes.Clone()).ToArray();
 
     private OverlayStatus View(OverlayStatus raw)
     {
@@ -132,6 +201,8 @@ public sealed class OverlayClient(IDs2Line line)
     public SendResult Send(int table, byte[] copy, byte[] flash, OverlayStatus current)
     {
         var client = Client();
+        if (_mapSwitch is not null && current.ActiveSlot != _activeSlot)
+            throw new InvalidDataException($"The ECU switched to Slot {current.ActiveSlot}. Reload the active slot before sending.");
         if (table < 0 || table >= _maps.Count || copy.Length != _maps[table].Bytes
             || !_flash![table].AsSpan().SequenceEqual(flash) || current.Version != client.Version
             || current.Tables.Count != _maps.Count)

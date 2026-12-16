@@ -70,6 +70,24 @@ public sealed class LiveMapsController
 
     public string? Problem => _owner.Problem;
 
+    public MapSwitchInfo? MapSwitch => _owner.MapSwitch;
+
+    public bool HasMapSwitch => _owner.HasMapSwitch;
+
+    public int ActiveSlot => _owner.ActiveSlot;
+
+    public bool CanShowBenchSlots => _owner.CanShowBenchSlots;
+
+    public bool CanSelectBenchSlot => _owner.CanSelectBenchSlot;
+
+    public string SlotText => _owner.SlotText;
+
+    public bool IsSwitched(int index) => HasMapSwitch && OverlayMapSwitch.IsSwitched(index);
+
+    public string SlotScopeText(int index) => !HasMapSwitch ? string.Empty : OverlayMapSwitch.IsSwitched(index) ? $"Slot {ActiveSlot}" : "Shared";
+
+    public Task<bool> SelectSlotAsync(int slot) => _owner.SelectSlotAsync(slot);
+
     public LiveMapEntry? Selected => Entries.FirstOrDefault(entry => entry.Index == _selected);
 
     /// <summary>The selected map's XDF table, for the engine's position on it.</summary>
@@ -133,9 +151,9 @@ public sealed class LiveMapsController
     /// <summary>Why the selected map cannot be sent now, or null when it can.</summary>
     public string? WhyNotSend => WhyNotSendOf(_selected);
 
-    /// <summary>"320 of 896 bytes used · 576 free", or what is missing.</summary>
+    /// <summary>"320 of 896 bytes used · 576 free", or with the active slot on three-slot builds.</summary>
     public string MemoryText => _owner.Status is { } status
-        ? $"{status.Layout.Budget - status.FreeBytes} of {status.Layout.Budget} bytes used · {status.FreeBytes} free"
+        ? (HasMapSwitch ? $"Slot {ActiveSlot} · " : string.Empty) + $"{status.Layout.Budget - status.FreeBytes} of {status.Layout.Budget} bytes used · {status.FreeBytes} free"
         : string.Empty;
 
     /// <summary>How many maps (not settings groups) the ECU holds now.</summary>
@@ -145,10 +163,17 @@ public sealed class LiveMapsController
     /// The maps that are on, for the CSV's live_maps cell, as the PC writes them: the map's key, "=v" and the first
     /// 8 hex digits of its sent copy's SHA-256 ("=on" when the copy is not known here).
     /// </summary>
-    public IReadOnlyList<string> CsvTags => Entries.Where(entry => IsOn(entry.Index)).Select(entry =>
-        _maps[entry.Index].Map.Key + (_owner.Session?.SentCopy(entry.Index) is { } copy
-            ? "=v" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(copy))[..8].ToLowerInvariant()
-            : "=on")).ToArray();
+    public IReadOnlyList<string> CsvTags
+    {
+        get
+        {
+            var maps = Entries.Where(entry => IsOn(entry.Index)).Select(entry =>
+                _maps[entry.Index].Map.Key + (_owner.Session?.SentCopy(entry.Index) is { } copy
+                    ? "=v" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(copy))[..8].ToLowerInvariant()
+                    : "=on"));
+            return HasMapSwitch ? [$"slot={ActiveSlot}", .. maps] : maps.ToArray();
+        }
+    }
 
     // ---- edits, on the page only ----
 
@@ -270,10 +295,15 @@ public sealed class LiveMapsController
         if (_owner.Session is not { } session || !_maps.TryGetValue(index, out var map)) return "Not sent: the ECU link is not ready for live edits.";
 
         string? failure = null;
+        var slotBefore = ActiveSlot;
         try
         {
             var result = await session.SendAsync(map.Map.Index, PageCopy(map.Map));
-            if (result.Refused is { } reason) failure = $"The ECU refused: {Describe(reason)}. Nothing changed in the ECU.";
+            _owner.SyncPageIfSlotChanged();
+            if (result.Refused is { } reason)
+                failure = ActiveSlot != slotBefore && session.Problem is { } slotMsg
+                    ? slotMsg
+                    : $"The ECU refused: {Describe(reason)}. Nothing changed in the ECU.";
             else if (result.FreeFirst is not null) failure = session.Problem ?? "It does not fit in the ECU's copy area.";
         }
         catch (TimeoutException) { failure = "The ECU did not answer. Try again."; }

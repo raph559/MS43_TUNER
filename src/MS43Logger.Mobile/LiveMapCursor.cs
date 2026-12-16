@@ -42,6 +42,7 @@ public sealed class LiveMapCursor
     private bool _visible;
     private IWatchTarget? _sentTo;
     private uint? _sent;
+    private int _sentSlot;
     private uint? _watchFor;
     private byte _watchCount;
     private DateTimeOffset _watchCountAt;
@@ -270,9 +271,10 @@ public sealed class LiveMapCursor
         }
 
         var address = _visible ? WatchAddress : null;
-        if (ReferenceEquals(target, _sentTo) && address == _sent) return;
+        var slot = _maps.ActiveSlot;
+        if (ReferenceEquals(target, _sentTo) && address == _sent && slot == _sentSlot) return;
         target.SetWatch(address);
-        (_sentTo, _sent) = (target, address);
+        (_sentTo, _sent, _sentSlot) = (target, address, slot);
     }
 
     /// <summary>"Live 2480 rpm · 112.4 mg/stk · map 27.5 °CRK"; "exact cell" for a watched read, which has no logged inputs.</summary>

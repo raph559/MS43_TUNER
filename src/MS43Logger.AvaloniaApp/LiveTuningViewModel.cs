@@ -35,6 +35,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     private CalibrationDocument? _page;
     private CalibrationDocument? _pageBin;
     private IReadOnlyList<byte[]>? _pageFlash;
+    private int _pageSlot = 1;
     private EditHistory? _history;
     private bool _pageAdopted;
     private string? _sessionProblemShown;
@@ -96,6 +97,35 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     public bool LoadedOnly { get => _loadedOnly; set { if (SetField(ref _loadedOnly, value)) UpdateFilteredMaps(); } }
     public bool HasVerifiedCatalogue => _line is not null && _page is not null
         && _session?.Detection is { Problem: null } detection && OverlayProtocol.IsCurrent(detection.Header);
+    public MapSwitchInfo? MapSwitch => _session?.MapSwitch;
+    public bool HasMapSwitch => MapSwitch is not null;
+    public int ActiveSlot => _session?.ActiveSlot ?? 1;
+    public bool IsSlot1 => ActiveSlot == 1;
+    public bool IsSlot2 => ActiveSlot == 2;
+    public bool IsSlot3 => ActiveSlot == 3;
+    public bool CanShowBenchSlots => MapSwitch is { SupportsBenchSelect: true };
+    public bool CanSelectBenchSlot => CanShowBenchSlots && !IsReadOnly
+        && _session?.Last is { Running: false } status
+        && status.Tables.All(entry => entry.State == OverlayState.Free)
+        && status.Limiter is not { Confirmed: true };
+    public string SlotText => MapSwitch is { } mapSwitch ? $"Slot {ActiveSlot} of 3 · {mapSwitch.ModeLabel}" : string.Empty;
+    public string SlotHintText
+    {
+        get
+        {
+            if (MapSwitch is null) return string.Empty;
+            var status = _line is null ? null : _session?.Last;
+            var blocked = status is not null && (status.Tables.Any(entry => entry.State != OverlayState.Free) || status.Limiter is { Confirmed: true });
+            if (blocked) return "Revert live edits before switching slots.";
+            return CanShowBenchSlots
+                ? "Diagnostic selector (6D 0D): isolated bench only, engine stopped."
+                : "Switch slots on the car; the app reloads the active slot automatically.";
+        }
+    }
+    public string SelectedHeaderText => Selected is not { } row ? string.Empty
+        : !HasMapSwitch ? row.Title
+        : OverlayMapSwitch.IsSwitched(row.Map.Index) ? $"{row.Title} · Slot {ActiveSlot}"
+        : $"{row.Title} · Shared across all slots";
     public ObservableCollection<LiveScalarRow> ScalarFields { get; } = new();
     public bool HasScalarEditor => HasVerifiedCatalogue && ScalarFields.Count > 0;
     public bool HasTableEditor => HasVerifiedCatalogue && Editor is not null;
@@ -143,6 +173,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             {
                 RebuildEditor();
                 OnPropertyChanged(nameof(CanSendSelected));
+                OnPropertyChanged(nameof(SelectedHeaderText));
                 RebuildRail();
             }
         }
@@ -189,8 +220,16 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             : "flashed").ToArray();
 
     /// <summary>The CSV's <c>live_maps</c> cell: "flashed", or each live map as key=version, separated by ";".</summary>
-    public string CsvCell => Maps.Zip(Tags).Where(pair => pair.Second != "flashed").Select(pair => pair.First.Map.Key + "=" + pair.Second)
-        .ToArray() is { Length: > 0 } live ? string.Join(";", live) : "flashed";
+    public string CsvCell
+    {
+        get
+        {
+            var live = Maps.Zip(Tags).Where(pair => pair.Second != "flashed").Select(pair => pair.First.Map.Key + "=" + pair.Second).ToArray();
+            if (HasMapSwitch)
+                return live.Length > 0 ? $"slot={ActiveSlot};{string.Join(";", live)}" : $"slot={ActiveSlot}";
+            return live.Length > 0 ? string.Join(";", live) : "flashed";
+        }
+    }
 
     /// <summary>The tags while any map is live; null while every map is the flashed one.</summary>
     public IReadOnlyList<string>? LiveTagsIfAnyLive => Tags is var tags && tags.Any(tag => tag != "flashed") ? tags : null;
@@ -222,6 +261,11 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     public Task RevertAllAsync() => Act(session => session.RevertAsync());
 
+    /// <summary>Selects calibration <paramref name="slot"/> (1..3) via <c>6D 0D</c> on isolated bench builds (<c>H4SW</c> mode <c>0x82</c>).</summary>
+    public Task SelectSlotAsync(int slot) => !CanShowBenchSlots || slot == ActiveSlot
+        ? Task.CompletedTask
+        : Act(session => session.SelectSlotAsync(slot), clearProblem: true);
+
     public Task FreeAsync(LiveMapRow row) => Act(session => session.FreeAsync(row.Map.Index));
 
     /// <summary>Frees the selected map in the ECU (its room in the copy area); its edits stay here, unsent.</summary>
@@ -246,6 +290,15 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             return Task.FromResult<string?>(null);
         }
 
+        var slot = session.ActiveSlot;
+        var mapSwitch = session.MapSwitch;
+        if (mapSwitch is not null && slot > 1
+            && rows.Any(row => session.SentCopy(row.Map.Index) is not null && OverlayMapSwitch.IsSwitched(row.Map.Index))
+            && OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is null)
+        {
+            return Task.FromResult<string?>($"Nothing was copied: the open bin does not have the three-slot map switch, so Slot {slot} maps cannot be copied into it.");
+        }
+
         // Every settings group needs its definitions before anything is copied, so a refusal never leaves half the maps copied.
         if (rows.FirstOrDefault(row => row.Map.ScalarGroup is not null && session.SentCopy(row.Map.Index) is not null && ScalarsFor(row.Map) is null) is { } missing)
         {
@@ -260,13 +313,31 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             {
                 if (ScalarsFor(row.Map) is not { } constants)
                     return Task.FromResult<string?>("The settings group needs complete matching definitions in the loaded XDF.");
-                var plans = constants.Select((constant, i) => TableEdits.SetConstantRaw(bin, constant, sent[group.Fields[i].Offset])).ToArray();
-                foreach (var plan in plans) history.Apply(plan, $"Copy live edits: {row.Title} · {plan.Item.Title}");
+                var switchedGroup = mapSwitch is not null && slot > 1 && OverlayMapSwitch.IsSwitchedGroup(row.Map.Index);
+                var plans = constants.Select((constant, i) =>
+                {
+                    var fieldOffset = group.Fields[i].Offset;
+                    var target = switchedGroup
+                        ? ConstantForSlot(bin.Xdf, constant, OverlayMapSwitch.EffectiveGroupByteAddress(row.Map.Index, fieldOffset, slot), slot)
+                        : constant;
+                    return TableEdits.SetConstantRaw(bin, target, sent[fieldOffset]);
+                }).ToArray();
+                var label = switchedGroup ? $"Copy live edits (Slot {slot}): {row.Title}" : $"Copy live edits: {row.Title}";
+                foreach (var plan in plans) history.Apply(plan, $"{label} · {plan.Item.Title}");
             }
             else if (TableFor(row.Map) is { } table)
             {
-                sent.CopyTo(source, row.Map.Address & 0x7FFFF);
-                history.Apply(TableEdits.CopyFrom(bin, table, BinImage.FromBytes(source)), $"Copy live edits: {row.Title}");
+                var targetAddress = mapSwitch is not null && slot > 1 && OverlayMapSwitch.TableAddress(row.Map.Index, slot) is { } slotAddr
+                    ? slotAddr
+                    : row.Map.Address & 0x7FFFF;
+                var targetTable = targetAddress == (row.Map.Address & 0x7FFFF)
+                    ? table
+                    : TableForSlot(bin.Xdf, table, row.Map, targetAddress, slot);
+                sent.CopyTo(source, targetAddress);
+                var label = targetAddress == (row.Map.Address & 0x7FFFF)
+                    ? $"Copy live edits: {row.Title}"
+                    : $"Copy live edits (Slot {slot}): {row.Title}";
+                history.Apply(TableEdits.CopyFrom(bin, targetTable, BinImage.FromBytes(source)), label);
             }
         }
 
@@ -300,7 +371,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        Problem = $"Copied {sent.Count} {(sent.Any(row => row.Map.ScalarGroup is not null) ? (sent.Count == 1 ? "item" : "items") : (sent.Count == 1 ? "map" : "maps"))} to the Tune tab: save the bin there."
+        var slotNote = HasMapSwitch && sent.Any(row => OverlayMapSwitch.IsSwitched(row.Map.Index)) ? $" (Slot {ActiveSlot})" : string.Empty;
+        Problem = $"Copied {sent.Count} {(sent.Any(row => row.Map.ScalarGroup is not null) ? (sent.Count == 1 ? "item" : "items") : (sent.Count == 1 ? "map" : "maps"))}{slotNote} to the Tune tab: save the bin there."
             + (never.Count > 0 ? $" Not copied, never sent: {string.Join(", ", never.Select(row => row.Title))}." : string.Empty)
             + (later.Count > 0 ? $" Copied as last sent, without the edits made since: {string.Join(", ", later.Select(row => row.Title))}." : string.Empty)
             + (warning is null ? string.Empty : " " + warning);
@@ -356,7 +428,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             if (detection.Problem is null)
             {
                 ConfigureCatalogue(detection);
-                if (_page is null || !ReferenceEquals(_pageBin, _tune.Document) || !SameFlash(_pageFlash, detection.Flash))
+                if (_page is null || !ReferenceEquals(_pageBin, _tune.Document) || _pageSlot != detection.ActiveSlot || !SameFlash(_pageFlash, detection.Flash))
                 {
                     BuildPage(detection);
                 }
@@ -409,6 +481,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     private void AfterTick()
     {
+        SyncPageIfSlotChanged();
         if (!_pageAdopted && _session?.Last is not null)
         {
             AdoptWhatTheEcuHolds();
@@ -423,6 +496,15 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
 
         Refresh();
+    }
+
+    private void SyncPageIfSlotChanged()
+    {
+        if (_session?.Detection is not { Problem: null } detection || _page is null || _tune.Document is null) return;
+        if (_pageSlot == detection.ActiveSlot && SameFlash(_pageFlash, detection.Flash)) return;
+        BuildPage(detection);
+        RebuildEditor();
+        if (_live.Watch is { Watched: { } watched } watch) watch.SetWatch(watched);
     }
 
     /// <summary>
@@ -482,10 +564,14 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
 
         var done = false;
+        var slotBefore = session.ActiveSlot;
         try
         {
             var refused = await action(session);
-            Problem = refused is { } reason ? $"The ECU refused: {Describe(reason)}." : clearProblem || Problem is null ? null : Problem;
+            SyncPageIfSlotChanged();
+            Problem = refused is { } reason
+                ? (session.ActiveSlot != slotBefore && session.Problem is { } slotMsg ? slotMsg : $"The ECU refused: {Describe(reason)}.")
+                : clearProblem || Problem is null ? null : Problem;
             _sessionProblemShown = session.Problem;
             done = refused is null;
         }
@@ -520,27 +606,44 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             detection.Flash[map.Index].CopyTo(bytes, map.Address & 0x7FFFF);
         }
 
-        BinDiffers = MapDefinitions.Any(map => !bin.Image.Bytes.Slice(map.Address & 0x7FFFF, map.Bytes).SequenceEqual(detection.Flash[map.Index]))
+        var binHasSwitch = OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is not null;
+        BinDiffers = detection.MapSwitch is not null && detection.ActiveSlot > 1 && !binHasSwitch
+            ? $"The open bin does not have the three-slot map switch: edits start from the ECU's Slot {detection.ActiveSlot}."
+            : MapDefinitions.Any(map =>
+            {
+                var binBytes = detection.MapSwitch is not null && binHasSwitch
+                    ? OverlayMapSwitch.ReadFromImage(bin.Image.Bytes, map, detection.ActiveSlot)
+                    : bin.Image.Bytes.Slice(map.Address & 0x7FFFF, map.Bytes).ToArray();
+                return !binBytes.AsSpan().SequenceEqual(detection.Flash[map.Index]);
+            })
             ? "The ECU's maps differ from the open bin: edits start from the ECU's."
             : null;
         _page = CalibrationDocument.FromParts(bin.Xdf, BinImage.FromBytes(bytes, "live"), null);
         _pageBin = bin;
         _pageFlash = detection.Flash;
+        _pageSlot = detection.ActiveSlot;
         _history = new EditHistory(_page);
         _pageAdopted = false;
 
-        // Edits are kept per map, against that map's flashed bytes: flashing another bin keeps the edits of the maps it did
-        // not change, and those of the maps it did are kept apart and named, never applied over the new flash.
+        // Edits are kept per map, against that map's flashed bytes (and active slot for switched maps in Slots 2/3):
+        // flashing another bin keeps the edits of the maps it did not change, and those of the maps it did are kept apart
+        // and named, never applied over the new flash.
         var other = new List<string>();
         foreach (var map in MapDefinitions)
         {
-            var key = MapFlashKey(map, detection.Flash[map.Index]);
+            var key = OverlayMapSwitch.KeepKey(map, detection.Flash[map.Index], detection.MapSwitch, detection.ActiveSlot);
             if (_store.Load(key).TryGetValue(map.Key, out var copy) && copy.Length == map.Bytes)
             {
                 WriteCopy(map, copy);
             }
 
-            if (_store.KeysHolding(map.Key).Any(held => held != key))
+            var slotTag = detection.MapSwitch is not null && detection.ActiveSlot > 1 && OverlayMapSwitch.IsSwitched(map.Index)
+                ? $"{map.Key}:slot{detection.ActiveSlot}:"
+                : null;
+            bool SameSlot(string held) => slotTag is not null
+                ? held.StartsWith(slotTag, StringComparison.Ordinal)
+                : !held.StartsWith($"{map.Key}:slot", StringComparison.Ordinal);
+            if (_store.KeysHolding(map.Key).Any(held => held != key && SameSlot(held)))
             {
                 other.Add(map.Key);
             }
@@ -589,7 +692,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             foreach (var map in MapDefinitions)
             {
                 var copy = PageCopy(map);
-                _store.Save(MapFlashKey(map, flash[map.Index]),
+                _store.Save(OverlayMapSwitch.KeepKey(map, flash[map.Index], _session?.MapSwitch, _pageSlot),
                     copy.AsSpan().SequenceEqual(flash[map.Index]) ? new Dictionary<string, byte[]>() : new Dictionary<string, byte[]> { [map.Key] = copy });
             }
         }
@@ -618,8 +721,10 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         };
         var status = _line is null ? null : session?.Last;
         LinkText = _line is not null && session?.Detection?.Header is { } header
-            ? $"{header.Title} found" + (status is null ? string.Empty
-                : $" · engine {(status.Running ? "running" : "stopped")} · {status.FreeBytes} bytes free")
+            ? $"{header.Title} found"
+                + (session.MapSwitch is not null ? $" · Slot {session.ActiveSlot}" : string.Empty)
+                + (status is null ? string.Empty
+                    : $" · engine {(status.Running ? "running" : "stopped")} · {status.FreeBytes} bytes free")
             : string.Empty;
         foreach (var row in Maps)
         {
@@ -659,6 +764,17 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         UpdateFilteredMaps();
         OnPropertyChanged(nameof(CanSendSelected));
         OnPropertyChanged(nameof(HasVerifiedCatalogue));
+        OnPropertyChanged(nameof(MapSwitch));
+        OnPropertyChanged(nameof(HasMapSwitch));
+        OnPropertyChanged(nameof(ActiveSlot));
+        OnPropertyChanged(nameof(IsSlot1));
+        OnPropertyChanged(nameof(IsSlot2));
+        OnPropertyChanged(nameof(IsSlot3));
+        OnPropertyChanged(nameof(CanShowBenchSlots));
+        OnPropertyChanged(nameof(CanSelectBenchSlot));
+        OnPropertyChanged(nameof(SlotText));
+        OnPropertyChanged(nameof(SlotHintText));
+        OnPropertyChanged(nameof(SelectedHeaderText));
         OnPropertyChanged(nameof(LimiterScopeText));
         OnPropertyChanged(nameof(CatalogueText));
         OnPropertyChanged(nameof(HasScalarEditor));
@@ -770,7 +886,27 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static string MapFlashKey(OverlayMap map, byte[] flash) => map.Key + ":" + LiveEditStore.FlashKey(new[] { flash });
+    private static XdfTable TableForSlot(XdfDefinition xdf, XdfTable slot1Table, OverlayMap map, int targetAddress, int slot) =>
+        xdf.Tables.FirstOrDefault(table => table.Z.Data.Address is { } address && BinImage.ToOffset(address) == targetAddress
+            && table.Z.Data is { Signed: false, IsSupported: true } && table.Z.Data.ElementBits == map.ElementBits
+            && (map.ElementBits == 8 || table.Z.Data.LsbFirst) && table.Z.Data.Count * (map.ElementBits / 8) == map.Bytes)
+        ?? slot1Table with
+        {
+            Title = $"{slot1Table.Title} (Slot {slot})",
+            Z = slot1Table.Z with { Data = slot1Table.Z.Data with { Address = targetAddress } },
+        };
+
+    private static XdfConstant ConstantForSlot(XdfDefinition xdf, XdfConstant slot1Constant, int targetAddress, int slot)
+    {
+        if (slot1Constant.Data.Address is { } existing && BinImage.ToOffset(existing) == targetAddress) return slot1Constant;
+        return xdf.Constants.FirstOrDefault(c => c.Data is { ElementBits: 8, Signed: false, IsSupported: true, Count: 1 }
+                && c.Data.Address is { } addr && BinImage.ToOffset(addr) == targetAddress)
+            ?? slot1Constant with
+            {
+                Title = $"{slot1Constant.Title} (Slot {slot})",
+                Data = slot1Constant.Data with { Address = targetAddress },
+            };
+    }
 
     private static bool SameFlash(IReadOnlyList<byte[]>? a, IReadOnlyList<byte[]> b) =>
         a is not null && a.Count == b.Count && a.Zip(b).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second));
@@ -942,15 +1078,23 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             Problem = "Send the limiter settings before copying them to Tune.";
             return;
         }
-        if (LimiterInBin.Find(bin.Xdf) is not { } items)
+        var slot = _session?.ActiveSlot ?? 1;
+        if (_session?.MapSwitch is not null && slot > 1 && OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is null)
+        {
+            Problem = $"Nothing was copied: the open bin does not have the three-slot map switch, so Slot {slot} limiter hysteresis cannot be copied into it.";
+            return;
+        }
+        if (LimiterInBin.Find(bin.Xdf, slot) is not { } items)
         {
             Problem = "The loaded XDF needs the manual gear limits, limiter hysteresis and cut-mode definitions. Nothing was copied.";
             return;
         }
         try
         {
-            LimiterInBin.Write(bin, history, items, sent with { Enabled = false, Confirmed = false, AppliedIgnitionCut = false }, "Copy live limiter");
-            Problem = "Copied the confirmed limiter settings to Tune: save the bin there.";
+            var label = _session?.MapSwitch is not null && slot > 1 ? $"Copy live limiter (Slot {slot})" : "Copy live limiter";
+            LimiterInBin.Write(bin, history, items, sent with { Enabled = false, Confirmed = false, AppliedIgnitionCut = false }, label);
+            var slotNote = _session?.MapSwitch is not null ? $" (Slot {slot})" : string.Empty;
+            Problem = $"Copied the confirmed limiter settings{slotNote} to Tune: save the bin there.";
             if (!bin.Image.Bytes.Slice(OverlayContract.HeaderAddress & 0x7FFFF, 4).SequenceEqual("LTOV"u8))
                 Problem += " This bin has no live overlay; flashing it removes live tuning.";
         }
@@ -971,6 +1115,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         _page = null;
         _pageBin = null;
         _pageFlash = null;
+        _pageSlot = 1;
         _history = null;
         BinDiffers = null;
         KeptForOtherFlash = null;

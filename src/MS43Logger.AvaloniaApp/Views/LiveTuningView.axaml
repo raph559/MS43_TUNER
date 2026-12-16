@@ -68,7 +68,7 @@
 
         <!-- Middle: the selected map's grid, edited as on the Tune tab, with the engine's live cursor on it. -->
         <DockPanel Grid.Column="1" Margin="24,16,24,24">
-            <TextBlock DockPanel.Dock="Top" Classes="mono13" Text="{Binding Selected.Title}" TextWrapping="Wrap" Margin="0,0,0,12"
+            <TextBlock DockPanel.Dock="Top" Classes="mono13" Text="{Binding SelectedHeaderText}" TextWrapping="Wrap" Margin="0,0,0,12"
                        IsVisible="{Binding HasVerifiedCatalogue}" />
             <DockPanel Name="LiveTuningReadOnly" DockPanel.Dock="Top" Margin="0,0,0,12" IsVisible="{Binding IsReadOnly}">
                 <controls:StrokeIcon Data="{StaticResource Icon.Info}" Margin="0,1,8,0" VerticalAlignment="Top" />
@@ -165,6 +165,22 @@
                 Padding="16">
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="12">
+                <StackPanel Name="LiveSlotPanel" Spacing="6" IsVisible="{Binding HasMapSwitch}">
+                    <TextBlock Classes="label" Text="Map slot" />
+                    <TextBlock Name="LiveSlotText" Classes="body" Text="{Binding SlotText}" TextWrapping="Wrap" />
+                    <TextBlock Name="LiveSlotHint" Classes="state" Text="{Binding SlotHintText}" TextWrapping="Wrap" />
+                    <UniformGrid Name="LiveBenchSlotButtons" Columns="3" IsVisible="{Binding CanShowBenchSlots}" IsEnabled="{Binding CanSelectBenchSlot}">
+                        <Button Name="LiveBenchSlot1" Content="Slot 1" Tag="1" Click="Slot_Click" Classes.primary="{Binding IsSlot1}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0"
+                                AutomationProperties.Name="Select bench Slot 1" />
+                        <Button Name="LiveBenchSlot2" Content="Slot 2" Tag="2" Click="Slot_Click" Classes.primary="{Binding IsSlot2}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="2,0"
+                                AutomationProperties.Name="Select bench Slot 2" />
+                        <Button Name="LiveBenchSlot3" Content="Slot 3" Tag="3" Click="Slot_Click" Classes.primary="{Binding IsSlot3}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,0,0,0"
+                                AutomationProperties.Name="Select bench Slot 3" />
+                    </UniformGrid>
+                </StackPanel>
                 <TextBlock Classes="label" Text="Live RAM" />
                 <TextBlock Name="LiveMemoryText" Classes="body" Text="{Binding MemoryText}" TextWrapping="Wrap" />
                 <ProgressBar Name="LiveMemoryBar" Minimum="0" Maximum="{Binding MemoryCapacity}" Value="{Binding MemoryUsed}" Height="8"
