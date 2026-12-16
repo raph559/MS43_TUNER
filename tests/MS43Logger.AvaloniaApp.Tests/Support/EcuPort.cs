@@ -12,6 +12,7 @@ internal sealed class EcuPort(AdxDefinition definition) : ISerialPortAdapter
 {
     private readonly object _gate = new();
     private readonly Queue<byte> _receive = new();
+    private readonly List<byte[]> _written = new();
 
     public bool Silent { get; set; }
 
@@ -23,8 +24,17 @@ internal sealed class EcuPort(AdxDefinition definition) : ISerialPortAdapter
 
     public int Connects { get; private set; }
 
-    /// <summary>Every frame written to the port, in order.</summary>
-    public List<byte[]> Written { get; } = new();
+    /// <summary>Frames in write order at the time of the read. The poller may still be writing.</summary>
+    public IReadOnlyList<byte[]> Written
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _written.ToArray();
+            }
+        }
+    }
 
     public string PortName => "COM1";
 
@@ -71,7 +81,7 @@ internal sealed class EcuPort(AdxDefinition definition) : ISerialPortAdapter
         var frame = buffer.AsSpan(offset, count).ToArray();
         lock (_gate)
         {
-            Written.Add(frame);
+            _written.Add(frame);
             OnWrite?.Invoke(frame);
             if (Silent)
             {
