@@ -6,7 +6,7 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-15
+## [0.4.0] - 2026-12-16
 
 MS43 Tuner, the custom firmware and the emulator now share `0.4` release numbering (firmware `0.4` corresponds to overlay `11.1`, and firmware `0.3` to `v11.0`).
 
