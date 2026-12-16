@@ -113,9 +113,9 @@ public sealed class LiveTuningAllocationAndLimiterTests
                 var old = new FakeOverlayEcu(File.ReadAllBytes(TuneScreen.Car!)) { HeaderVersion = version, Minor = minor };
                 await page.AttachLine(old);
                 var label = minor == 0 ? $"{version}" : $"{version}.{minor}";
-                Assert.Equal($"Overlay V{label} not supported: flash firmware 0.4.", page.CatalogueText);
+                Assert.Equal($"Overlay V{label} not supported: flash firmware 0.5.", page.CatalogueText);
                 Assert.False(page.HasVerifiedCatalogue);
-                Assert.Contains($"overlay V{label}; this app works with firmware 0.4, 0.3, v10.5 or v10.4 only", page.ReadOnlyReason);
+                Assert.Contains($"overlay V{label}; this app works with firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only", page.ReadOnlyReason);
                 Assert.False(Find.Named<ListBox>(window, "LiveTuningMaps").IsEffectivelyVisible);
                 Assert.DoesNotContain(old.Requests, p => p[0] == 0x6D);
             }

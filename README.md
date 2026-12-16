@@ -82,11 +82,11 @@ Open a bin with its TunerPro XDF and edit it, as a grid (the picture at the top 
 
 ### Live tuning
 
-Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.4** (overlay `11.1`), **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
+Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.5** (three-slot map switch `H4SW`), **firmware 0.4** (overlay `11.1`), **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
 
-- `v10.4` keeps the original settings layout; `v10.5` moves the five Fun groups into calibration; `0.3` adds **VE1 through VE8** (151 entries, 512 bytes each in 896 bytes of RAM).
+- **Firmware 0.5** adds a **three-slot map switch (`H4SW`)** on top of the 1,264-byte RAM layout and 4-tier sparse VE zones (steering-wheel cruise `+/-` by default, or stationary brake + throttle with `--map-switch pedal`). MS43 Tuner shows the active slot (1–3) and per-slot/shared map scope, reads each slot's flash baselines and limiter hysteresis, opens slot-bound `6D 0A` sessions, reloads automatically on slot changes (re-arming the live watch and isolating saved edits per slot), and routes Copy to Tune and Android permanent calibration writes to the active slot's calibration bank.
 - **Firmware 0.4** expands live RAM to **1,264 bytes** (1,036-byte Pool A + 228-byte Pool B) and adds **multi-size sparse VE zones** (183 entries total). Editing up to 2, 4, 6 or 8 `4x4` squares in a VE automatically uses an `80`, `144`, `208` or `272`-byte zone (leaving untouched squares read from flash), fitting up to 5–8 zoned VEs at once, or 2 full 512-byte VE tables. Going beyond 8 squares promotes that VE to a full 512-byte copy and frees the zone; if free RAM is full, the app tells you what to free while keeping active maps intact. Live writes are regrouped into at most 64-byte chunks.
-- **Three-slot map switch (`H4SW`, opt-in on firmware 0.4):** when connected to a map-switch build (`--map-switch pedal|live`), MS43 Tuner shows the active slot (1–3) and per-slot/shared map scope, reads each slot's flash baselines and limiter hysteresis, opens slot-bound `6D 0A` sessions, reloads automatically on slot changes (re-arming the live watch and isolating saved edits per slot), and routes Copy to Tune and Android permanent calibration writes to the active slot's calibration bank.
+- `0.3` (`v11.0`) adds **VE1 through VE8** (151 entries, 512 bytes each in 896 bytes of RAM); `v10.5` moves the five Fun groups into calibration; `v10.4` keeps the original settings layout.
 
 
 Change maps while the engine runs, with no reflash. This needs an MS43X001 bin with the live-tuning overlay (see [The live-tuning overlay](#the-live-tuning-overlay)); on any other bin the tab says so and does nothing.
@@ -160,7 +160,7 @@ MS43 Tuner is developed in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULA
 
 ## Install
 
-For sparse multi-size VE zones and 1,264 B live RAM, pair [MS43 Tuner v0.4.0](https://github.com/raph559/MS43_TUNER/releases/tag/v0.4.0) with [firmware 0.4](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v0.4.0) (it also supports `0.3 / v11.0`, `v10.5` and `v10.4`).
+For three-slot map switching, sparse multi-size VE zones and 1,264 B live RAM, pair [MS43 Tuner v0.5.0](https://github.com/raph559/MS43_TUNER/releases/tag/v0.5.0) with [firmware 0.5](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v0.5.0) (it also supports `0.4`, `0.3 / v11.0`, `v10.5` and `v10.4`).
 Older releases: `v0.3.0` pairs with `v11.0`, and `v0.2.0` supports `v10.4` only.
 
 Download packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page:

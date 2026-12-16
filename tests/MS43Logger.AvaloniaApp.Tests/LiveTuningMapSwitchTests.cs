@@ -71,11 +71,12 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
 
             Assert.True(shell.LiveTuning.HasMapSwitch);
             Assert.Equal(2, shell.LiveTuning.ActiveSlot);
+            Assert.Equal("firmware 0.5", shell.LiveTuning.OverlayLabel);
             Assert.Null(shell.LiveTuning.BinDiffers);
-            Assert.Contains("Slot 2", shell.LiveTuning.LinkText, StringComparison.Ordinal);
+            Assert.Contains("Firmware 0.5 found · Slot 2", shell.LiveTuning.LinkText, StringComparison.Ordinal);
             Assert.Equal("Slot 2 of 3 · steering-wheel switch", shell.LiveTuning.SlotText);
             Assert.Equal("slot=2", shell.LiveTuning.CsvCell);
-            Assert.Contains("Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
+            Assert.Contains("firmware 0.5 · Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
             Assert.True(Find.Named<Control>(window, "LiveSlotPanel").IsEffectivelyVisible);
             Assert.False(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
 

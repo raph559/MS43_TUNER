@@ -5,18 +5,19 @@ namespace MS43Logger.Core.LiveTuning;
 /// code's start and end and the data's end (offsets in segment 0Ch), and the table count. The table list fills the bytes
 /// from the code's end to the data's end.
 /// </summary>
-public sealed record OverlayHeader(int Version, int CodeStart, int CodeEnd, int DataEnd, int TableCount, int Minor = 0)
+public sealed record OverlayHeader(int Version, int CodeStart, int CodeEnd, int DataEnd, int TableCount, int Minor = 0, bool HasMapSwitch = false)
 {
     /// <summary>The name the app shows: "10.4" for version 10, minor 4; "9" for a version without a minor.</summary>
     public string Label => Minor == 0 ? Version.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{Version}.{Minor}";
 
     /// <summary>
     /// The name users know the firmware by: MS43 Tuner, the custom firmware and the emulator share release numbers from
-    /// 0.4 on (firmware 0.4 is overlay 11.1, firmware 0.3 overlay 11). Older releases keep their own names.
+    /// 0.4 on (firmware 0.5 is overlay 11.1 with H4SW map switch, firmware 0.4 is overlay 11.1, firmware 0.3 is overlay 11).
+    /// Older releases keep their own names.
     /// </summary>
     public string Name => (Version, Minor) switch
     {
-        (OverlayProtocol.VeVersion, 1) => "firmware 0.4",
+        (OverlayProtocol.VeVersion, 1) => HasMapSwitch ? "firmware 0.5" : "firmware 0.4",
         (OverlayProtocol.VeVersion, 0) => "firmware 0.3 (v11.0)",
         (OverlayProtocol.Version, 4 or 5) => $"firmware v{Label}",
         _ => $"overlay V{Label}",

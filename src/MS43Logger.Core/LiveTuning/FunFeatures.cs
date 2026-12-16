@@ -69,8 +69,14 @@ public static class FunFeatures
     }
 
     /// <summary>The overlay header in the bin, or null when the bin has no live overlay.</summary>
-    public static OverlayHeader? OverlayOf(CalibrationDocument bin) =>
-        OverlayHeader.Parse(bin.Image.Bytes.Slice(OverlayContract.HeaderAddress & 0x7FFFF, 16).ToArray());
+    public static OverlayHeader? OverlayOf(CalibrationDocument bin)
+    {
+        var bytes = bin.Image.Bytes;
+        var header = OverlayHeader.Parse(bytes.Slice(OverlayContract.HeaderAddress & 0x7FFFF, 16));
+        return header is { Version: OverlayProtocol.VeVersion, Minor: 1 } && OverlayMapSwitch.DetectInImage(bytes) is not null
+            ? header with { HasMapSwitch = true }
+            : header;
+    }
 
     /// <summary>Whether the bin carries an overlay this app speaks.</summary>
     public static bool HasCurrentOverlay(CalibrationDocument bin) => OverlayProtocol.IsCurrent(OverlayOf(bin));

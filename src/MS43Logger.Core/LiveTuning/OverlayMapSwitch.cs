@@ -2,20 +2,20 @@ using System.Buffers.Binary;
 
 namespace MS43Logger.Core.LiveTuning;
 
-/// <summary>How a firmware 0.4 map-switch build changes slots (byte 5 of the <c>H4SW</c> marker).</summary>
+/// <summary>How a firmware 0.5 map-switch build changes slots (byte 5 of the <c>H4SW</c> marker).</summary>
 public enum MapSwitchMode : byte
 {
     /// <summary>Key-on stationary brake and accelerator sequence (<c>--map-switch pedal</c>).</summary>
     Pedal = 0x01,
 
-    /// <summary>Steering-wheel cruise <c>+</c>/<c>-</c> buttons (<c>--map-switch live</c>).</summary>
+    /// <summary>Steering-wheel cruise <c>+</c>/<c>-</c> buttons (default on <c>--version 0.5</c>).</summary>
     Live = 0x02,
 
-    /// <summary>Steering-wheel controls plus stopped-engine diagnostic selector <c>6D 0D</c> (<c>--map-switch live --bench-select</c>).</summary>
+    /// <summary>Steering-wheel controls plus stopped-engine diagnostic selector <c>6D 0D</c> (<c>--bench-select</c>).</summary>
     Bench = 0x82,
 }
 
-/// <summary>Detected three-slot map-switch extension (<c>H4SW</c>) on firmware 0.4.</summary>
+/// <summary>Detected firmware 0.5 three-slot map-switch layout (<c>H4SW</c>).</summary>
 public sealed record MapSwitchInfo(int Layout, MapSwitchMode Mode, int SlotAddress)
 {
     /// <summary>Whether the ECU accepts diagnostic slot selection (<c>6D 0D</c>, isolated bench build only).</summary>
@@ -32,7 +32,7 @@ public sealed record MapSwitchInfo(int Layout, MapSwitchMode Mode, int SlotAddre
 }
 
 /// <summary>
-/// Firmware 0.4 three-slot map-switch layout (<c>H4SW</c> layout 1, integrating HRT Performance R1.2): marker detection,
+/// Firmware 0.5 three-slot map-switch layout (<c>H4SW</c> layout 1, integrating HRT Performance R1.2): marker detection,
 /// active slot reading, per-slot flash address translation for the 8 switched live tables, 3 switched settings groups
 /// and limiter hysteresis, and per-slot edit storage keys.
 /// </summary>

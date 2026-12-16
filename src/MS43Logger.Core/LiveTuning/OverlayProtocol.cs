@@ -5,10 +5,10 @@ namespace MS43Logger.Core.LiveTuning;
 /// <summary>Session framing, stamped mutations and eight-byte patches for the current overlay.</summary>
 public static class OverlayProtocol
 {
-    // V10.5 remains the release label. V11.0 is the experimental VE layout; V11.1 adds pool C for a second VE.
+    // V10.5 moves Fun defaults to calibration; V11.0 adds 16-bit VE maps; V11.1 adds 1,264 B RAM + VE zones (0.4) and H4SW map switch (0.5).
     public const int Version = 10, Minor = 4, NewestMinor = 5, VeVersion = 11;
     /// <summary>The firmware to flash for live tuning, and every firmware this app speaks, as users know them.</summary>
-    public const string Label = "0.4", Labels = "firmware 0.4, 0.3, v10.5 or v10.4";
+    public const string Label = "0.5", Labels = "firmware 0.5, 0.4, 0.3, v10.5 or v10.4";
 
     public const int PatchBytes = 8;
     // Shorter <= 80-byte DS2 write frames reduce 125 kbaud ISR overrun exposure while staying well inside the

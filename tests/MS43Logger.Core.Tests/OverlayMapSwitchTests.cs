@@ -113,6 +113,8 @@ public sealed class OverlayMapSwitchTests
 
         var detection = client.Detect();
         Assert.Null(detection.Problem);
+        Assert.Equal("firmware 0.4", detection.Header!.Name);
+        Assert.Equal("Firmware 0.4", detection.Header!.Title);
         Assert.Null(detection.MapSwitch);
         Assert.Equal(1, detection.ActiveSlot);
 
@@ -146,6 +148,8 @@ public sealed class OverlayMapSwitchTests
 
         var detection = await session.StartAsync();
         Assert.Null(detection.Problem);
+        Assert.Equal("firmware 0.5", detection.Header!.Name);
+        Assert.Equal("Firmware 0.5", detection.Header!.Title);
         Assert.Equal(MapSwitchMode.Live, detection.MapSwitch?.Mode);
         Assert.Equal(2, detection.ActiveSlot);
         Assert.Equal(2, session.ActiveSlot);

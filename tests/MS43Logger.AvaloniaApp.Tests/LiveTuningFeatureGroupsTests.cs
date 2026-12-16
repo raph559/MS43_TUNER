@@ -394,14 +394,14 @@ public sealed class LiveTuningFeatureGroupsTests
         {
             var label = minor == 0 ? $"{version}" : $"{version}.{minor}";
             Assert.False(shell.LiveTuning.HasVerifiedCatalogue);
-            Assert.Equal($"Overlay V{label} not supported: flash firmware 0.4.", shell.LiveTuning.CatalogueText);
+            Assert.Equal($"Overlay V{label} not supported: flash firmware 0.5.", shell.LiveTuning.CatalogueText);
             Assert.DoesNotContain(ecu!.Requests, p => p[0] == 0x6D);
             Assert.Equal(FunMode.Bin, shell.Fun.Mode);
             foreach (var key in new[] { FunFeatures.Pops, FunFeatures.Blip })
             {
                 var feature = shell.Fun.Features.Single(f => f.Key == key);
                 Assert.False(feature.IsAvailable);
-                Assert.Contains($"This bin has overlay V{label}; the app works with firmware 0.4, 0.3, v10.5 or v10.4 only.", feature.Unavailable);
+                Assert.Contains($"This bin has overlay V{label}; the app works with firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only.", feature.Unavailable);
             }
         }
         finally { Close(window, shell); }
@@ -415,7 +415,7 @@ public sealed class LiveTuningFeatureGroupsTests
         {
             var blip = shell.Fun.Features.Single(f => f.Key == FunFeatures.Blip);
             Assert.False(blip.IsAvailable);
-            Assert.Equal("This bin has overlay V9; the app works with firmware 0.4, 0.3, v10.5 or v10.4 only. Open a firmware 0.4 bin to set the blip.", blip.Unavailable);
+            Assert.Equal("This bin has overlay V9; the app works with firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only. Open a firmware 0.5 bin to set the blip.", blip.Unavailable);
             Assert.False(shell.Fun.Features.Single(f => f.Key == FunFeatures.Pops).IsAvailable);
             Assert.True(shell.Fun.Features.Single(f => f.Key == FunFeatures.LaunchControl).IsAvailable);
         }

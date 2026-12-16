@@ -31,8 +31,9 @@ public sealed class MapSwitchMobileTests : IDisposable
 
         Assert.True(fun.IsLive, fun.ReadOnlyReason);
         Assert.True(fun.HasMapSwitch);
+        Assert.Equal("firmware 0.5", fun.OverlayLabel);
         Assert.Equal(2, fun.ActiveSlot);
-        Assert.Contains("Slot 2", fun.LinkText, StringComparison.Ordinal);
+        Assert.Contains("Firmware 0.5 found · Slot 2", fun.LinkText, StringComparison.Ordinal);
         Assert.StartsWith("Slot 2 ·", maps.MemoryText, StringComparison.Ordinal);
         Assert.Equal("Slot 2", maps.SlotScopeText(0));
         Assert.Equal("Shared", maps.SlotScopeText(143));

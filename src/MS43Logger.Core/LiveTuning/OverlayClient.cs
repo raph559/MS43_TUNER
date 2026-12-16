@@ -78,6 +78,7 @@ public sealed class OverlayClient(IDs2Line line)
 
         if (_mapSwitch is { } mapSwitch)
         {
+            header = header with { HasMapSwitch = true };
             _activeSlot = OverlayMapSwitch.ReadSlot(_line, mapSwitch);
             _flash = OverlayMapSwitch.ReadAllFlash(_line, _maps, _activeSlot);
             _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, _activeSlot);

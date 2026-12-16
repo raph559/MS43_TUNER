@@ -67,7 +67,7 @@ public sealed class CurrentOverlayTests
         var ecu = Ecu(); ecu.HeaderVersion = version; ecu.Minor = minor;
         var client = new OverlayClient(ecu); var detection = client.Detect();
         Assert.Contains($"overlay V{(minor == 0 ? version.ToString() : $"{version}.{minor}")}", detection.Problem);
-        Assert.Contains("firmware 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
+        Assert.Contains("firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
         Assert.Empty(detection.Flash);
         Assert.Null(detection.Catalogue);
         Assert.Throws<InvalidOperationException>(() => client.Status());
