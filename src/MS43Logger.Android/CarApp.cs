@@ -116,7 +116,7 @@ public sealed class CarApp
 
     public HeadUnitSettings Settings { get; }
 
-    /// <summary>"MS43 Tuner for Android 0.4.0": shown in Settings and stored with every saved run.</summary>
+    /// <summary>"MS43 Tuner for Android 0.5.0": shown in Settings and stored with every saved run.</summary>
     public string Version { get; }
 
     private const string SettingsKey = "settings";
