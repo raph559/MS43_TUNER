@@ -15,8 +15,8 @@
     <ApplicationTitle>MS43 Tuner</ApplicationTitle>
     <!-- MS43 Tuner, the custom firmware and the emulator share release numbers from 0.4 on; the version code only ever
          rises (0.9.0 was 23), or an installed head unit refuses the update. -->
-    <ApplicationVersion>25</ApplicationVersion>
-    <ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
+    <ApplicationVersion>26</ApplicationVersion>
+    <ApplicationDisplayVersion>0.6.0</ApplicationDisplayVersion>
     <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- The app's own assemblies are not trim-annotated: keep them whole. -->
