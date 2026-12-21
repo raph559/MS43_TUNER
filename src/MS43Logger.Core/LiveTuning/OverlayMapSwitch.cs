@@ -32,9 +32,9 @@ public sealed record MapSwitchInfo(int Layout, MapSwitchMode Mode, int SlotAddre
 }
 
 /// <summary>
-/// Firmware 0.5 three-slot map-switch layout (<c>H4SW</c> layout 1, integrating HRT Performance R1.2): marker detection,
-/// active slot reading, per-slot flash address translation for the 8 switched live tables, 3 switched settings groups
-/// and limiter hysteresis, and per-slot edit storage keys.
+/// Firmware 0.5 / 0.6 three-slot map-switch layout (<c>H4SW</c> layout 1, integrating HRT Performance R1.2): marker
+/// detection, active slot reading, per-slot flash address translation for the switched live tables (8 on 0.5, 10 on
+/// 0.6 including IDs 183 and 185), 3 switched settings groups and limiter hysteresis, and per-slot edit storage keys.
 /// </summary>
 public static class OverlayMapSwitch
 {
@@ -83,16 +83,16 @@ public static class OverlayMapSwitch
         new("bc_pilot", 0x7D9AC, 192, null),
         new("bc_fixpwm", 0x7D994, 24, null),
         new("n_sp_is", 0x7B674, 12, 127),
-        new("dri_n_sp_is", 0x79F74, 12, null),
+        new("dri_n_sp_is", 0x79F74, 12, 183),
         new("acin_n_sp_is", 0x7955E, 12, 129),
-        new("dri_acin_n_sp_is", 0x79F10, 12, null),
+        new("dri_acin_n_sp_is", 0x79F10, 12, 185),
         new("n_min_puc", 0x77CA7, 6, null),
         new("n_min_accin_puc", 0x77C9B, 6, null),
     ];
 
     private static readonly Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> SwitchedLiveTables = BuildLiveTableMap();
 
-    /// <summary>Canonical live catalogue indices of the 8 switched tables.</summary>
+    /// <summary>Canonical live catalogue indices of the switched tables (8 on firmware 0.5, 10 on firmware 0.6).</summary>
     public static IReadOnlyCollection<int> SwitchedTableIndices => SwitchedLiveTables.Keys;
 
     private static Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> BuildLiveTableMap()
@@ -143,7 +143,7 @@ public static class OverlayMapSwitch
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(header);
         problem = null;
-        if (header is not { Version: OverlayProtocol.VeVersion, Minor: 1 } || header.CodeStart < 0xB55C) return null;
+        if (header is not { Version: OverlayProtocol.VeVersion, Minor: 1 or 2 } || header.CodeStart < 0xB55C) return null;
 
         var program = line.Read(ProgramMarkerAddress, 8);
         if (!HasSignature(program)) return null;

@@ -73,7 +73,7 @@ public static class FunFeatures
     {
         var bytes = bin.Image.Bytes;
         var header = OverlayHeader.Parse(bytes.Slice(OverlayContract.HeaderAddress & 0x7FFFF, 16));
-        return header is { Version: OverlayProtocol.VeVersion, Minor: 1 } && OverlayMapSwitch.DetectInImage(bytes) is not null
+        return header is { Version: OverlayProtocol.VeVersion, Minor: 1 or 2 } && OverlayMapSwitch.DetectInImage(bytes) is not null
             ? header with { HasMapSwitch = true }
             : header;
     }
