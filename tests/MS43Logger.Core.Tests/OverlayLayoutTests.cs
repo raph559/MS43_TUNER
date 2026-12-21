@@ -7,7 +7,8 @@ public sealed class OverlayLayoutTests
 {
     static OverlayStatus Status(OverlayLayout layout, params (int Id, int Offset)[] loaded)
     {
-        var maps = layout == OverlayLayout.V111 ? OverlayCatalogue.MapsFw04 : OverlayCatalogue.MapsV11;
+        var maps = layout == OverlayLayout.V112 ? OverlayCatalogue.MapsFw06
+            : layout == OverlayLayout.V111 ? OverlayCatalogue.MapsFw04 : OverlayCatalogue.MapsV11;
         var tables = maps.Select(_ => new OverlayEntry(OverlayState.Free, 0, 0)).ToArray();
         var slot = 0;
         foreach (var (id, offset) in loaded) tables[id] = new OverlayEntry(OverlayState.On, offset, 1, slot++);
@@ -18,12 +19,19 @@ public sealed class OverlayLayoutTests
     [Fact]
     public void TheHeaderMinorChoosesTheLayout()
     {
+        Assert.Equal(28, OverlayLayout.V112.LookupBytes);
         Assert.Equal(24, OverlayLayout.V111.LookupBytes);
         Assert.Equal(20, OverlayLayout.Standard.LookupBytes);
-        Assert.Equal(OverlayLayout.V111, OverlayLayout.For(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 151, 1)));
+        Assert.True(OverlayLayout.V112.HasZones);
+        Assert.True(OverlayLayout.V111.HasZones);
+        Assert.False(OverlayLayout.Standard.HasZones);
+        Assert.Equal(OverlayLayout.V112, OverlayLayout.For(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 198, 2)));
+        Assert.Equal(OverlayLayout.V111, OverlayLayout.For(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 183, 1)));
         Assert.Equal(OverlayLayout.Standard, OverlayLayout.For(new OverlayHeader(11, 0xB554, 0xE12C, 0xFE4C, 151, 0)));
         Assert.Equal(OverlayLayout.Standard, OverlayLayout.For(new OverlayHeader(10, 0xB554, 0xE000, 0xFE00, 143, 5)));
-        Assert.True(OverlayProtocol.IsCurrent(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 151, 1)));
+        Assert.True(OverlayProtocol.IsCurrent(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 198, 2)));
+        Assert.True(OverlayProtocol.IsCurrent(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, 183, 1)));
+        Assert.Equal(0xDD, OverlayProtocol.MagicLow(new OverlayHeader(11, 0, 0, 0, 0, 2)));
         Assert.Equal(0xDC, OverlayProtocol.MagicLow(new OverlayHeader(11, 0, 0, 0, 0, 1)));
         Assert.Equal(0xDB, OverlayProtocol.MagicLow(new OverlayHeader(11, 0, 0, 0, 0, 0)));
     }

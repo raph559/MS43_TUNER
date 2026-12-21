@@ -106,7 +106,7 @@ public sealed class LiveTuningLaunchFeatureTests
             await page.AttachLine(new FakeOverlayEcu(bytes) { HeaderVersion = 6, Minor = 0 });
             Assert.False(page.HasVerifiedCatalogue);
             Assert.False(page.HasScalarEditor);
-            Assert.Equal("Overlay V6 not supported: flash firmware 0.5.", page.CatalogueText);
+            Assert.Equal("Overlay V6 not supported: flash firmware 0.6.", page.CatalogueText);
         }
         finally { shell.LiveTuning.Dispose(); window.Close(); }
     }

@@ -22,8 +22,16 @@ public sealed class OverlayMapSwitchTests
         Assert.Equal(0x71CEC, OverlayMapSwitch.TableAddress(15, 3));
         Assert.Equal(0x72128, OverlayMapSwitch.TableAddress(127, 2));
         Assert.Equal(0x72134, OverlayMapSwitch.TableAddress(127, 3));
+        Assert.Equal(0x72140, OverlayMapSwitch.TableAddress(183, 2));
+        Assert.Equal(0x7214C, OverlayMapSwitch.TableAddress(183, 3));
         Assert.Equal(0x72158, OverlayMapSwitch.TableAddress(129, 2));
         Assert.Equal(0x72164, OverlayMapSwitch.TableAddress(129, 3));
+        Assert.Equal(0x72170, OverlayMapSwitch.TableAddress(185, 2));
+        Assert.Equal(0x7217C, OverlayMapSwitch.TableAddress(185, 3));
+        Assert.True(OverlayMapSwitch.IsSwitched(183));
+        Assert.True(OverlayMapSwitch.IsSwitched(185));
+        Assert.False(OverlayMapSwitch.IsSwitched(184));
+        Assert.False(OverlayMapSwitch.IsSwitched(189));
 
         // VE and other maps stay shared across all 3 slots.
         Assert.Null(OverlayMapSwitch.TableAddress(1, 2));
@@ -268,5 +276,43 @@ public sealed class OverlayMapSwitchTests
         await liveSession.StartAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() => liveSession.SelectSlotAsync(2));
         Assert.DoesNotContain(live.Requests, r => r is [0x6D, 13, ..]);
+    }
+
+    [Fact]
+    public async Task Firmware06WithMapSwitch_Detects198TablesAndSwitchesIds183And185AcrossSlots()
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(MapSwitchMode.Live, distinctBanks: true);
+        var ecu = FakeOverlayEcu.MapSwitchFw06(image, MapSwitchMode.Live, initialSlot: 2);
+        var session = new LiveTuningSession(ecu);
+
+        var detection = await session.StartAsync();
+        Assert.Null(detection.Problem);
+        Assert.Equal("firmware 0.6", detection.Header!.Name);
+        Assert.Equal("Firmware 0.6", detection.Header.Title);
+        Assert.Equal(198, detection.Catalogue!.Count);
+        Assert.Equal(MapSwitchMode.Live, detection.MapSwitch?.Mode);
+        Assert.Equal(2, detection.ActiveSlot);
+
+        // Both newly live-hooked switched idle curves (183 & 185) load Slot 2 baselines, not Slot 1.
+        Assert.Equal(image[OverlayMapSwitch.TableAddress(183, 2)!.Value], detection.Flash[183][0]);
+        Assert.NotEqual(image[OverlayCatalogue.MapsFw06[183].Address], detection.Flash[183][0]);
+        Assert.Equal(image[OverlayMapSwitch.TableAddress(185, 2)!.Value], detection.Flash[185][0]);
+        Assert.NotEqual(image[OverlayCatalogue.MapsFw06[185].Address], detection.Flash[185][0]);
+
+        // Send live edits on 183 and non-switched 189 (torque map), then revert and switch to Slot 3.
+        var edited183 = (byte[])detection.Flash[183].Clone();
+        edited183[0] ^= 0x0A;
+        Assert.Null((await session.SendAsync(183, edited183)).Refused);
+        var edited189 = (byte[])detection.Flash[189].Clone();
+        edited189[0] ^= 0x05;
+        Assert.Null((await session.SendAsync(189, edited189)).Refused);
+
+        Assert.Null(await session.RevertAsync());
+        Assert.True(ecu.SwitchSlotOnCar(3));
+        await session.TickAsync();
+
+        Assert.Equal(3, session.ActiveSlot);
+        Assert.Equal(image[OverlayMapSwitch.TableAddress(183, 3)!.Value], session.Detection!.Flash[183][0]);
+        Assert.Equal(image[OverlayMapSwitch.TableAddress(185, 3)!.Value], session.Detection.Flash[185][0]);
     }
 }

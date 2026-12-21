@@ -131,6 +131,28 @@ public sealed class MapSwitchMobileTests : IDisposable
         Assert.True(CalibrationChecksums.Read((a, n) => flashEcu.Read(a, n)).Verify(cal));
     }
 
+    [Fact]
+    public async Task Firmware06MapSwitch_Exposes15NewMapsAndTracksSlotScopeFor183And185()
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(MapSwitchMode.Live, distinctBanks: true);
+        var ecu = FakeOverlayEcu.MapSwitchFw06(image, MapSwitchMode.Live, initialSlot: 2);
+        var fun = new FunController(Xdf.Value);
+        var maps = new LiveMapsController(fun);
+
+        await fun.AttachAsync(ecu);
+
+        Assert.True(fun.IsLive, fun.ReadOnlyReason);
+        Assert.True(fun.HasMapSwitch);
+        Assert.Equal("firmware 0.6", fun.OverlayLabel);
+        Assert.Equal(2, fun.ActiveSlot);
+        Assert.Contains("Firmware 0.6 found · Slot 2", fun.LinkText, StringComparison.Ordinal);
+        Assert.Equal("Slot 2", maps.SlotScopeText(183));
+        Assert.Equal("Slot 2", maps.SlotScopeText(185));
+        Assert.Equal("Shared", maps.SlotScopeText(188));
+        Assert.Equal("Shared", maps.SlotScopeText(189));
+        Assert.Equal("Shared", maps.SlotScopeText(197));
+    }
+
     private static void PrepareChecksumsAndTags(byte[] image)
     {
         // Calibration end tag (0x7FFF0..0x7FFFF).

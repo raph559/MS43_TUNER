@@ -82,10 +82,10 @@ public sealed class LiveTuningTests : IDisposable
         {
             var (page, ecu, _) = await Attached(version: version, minor: minor);
             Assert.True(page.IsReadOnly);
-            Assert.Equal($"The ECU runs overlay V{label}; this app works with firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only. "
-                + "Flash firmware 0.5 to tune live. No live commands will be sent.", page.ReadOnlyReason);
+            Assert.Equal($"The ECU runs overlay V{label}; this app works with firmware 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4 only. "
+                + "Flash firmware 0.6 to tune live. No live commands will be sent.", page.ReadOnlyReason);
             Assert.False(page.HasVerifiedCatalogue);
-            Assert.Equal($"Overlay V{label} not supported: flash firmware 0.5.", page.CatalogueText);
+            Assert.Equal($"Overlay V{label} not supported: flash firmware 0.6.", page.CatalogueText);
             Assert.All(ecu.Requests, r => Assert.Equal(0x06, r[0]));
         }
     }

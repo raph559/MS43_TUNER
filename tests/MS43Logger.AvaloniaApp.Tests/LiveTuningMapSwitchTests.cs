@@ -198,4 +198,46 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         Assert.StartsWith("Nothing was copied", page.Problem, StringComparison.Ordinal);
         Assert.Equal(plainBefore, tune.Document.Image.ToArray());
     }
+
+    [AvaloniaFact]
+    public async Task Firmware06MapSwitch_Shows198MapsAndCopiesId183ToSlot2Bank()
+    {
+        var bytes = MakeSwitchBin(MapSwitchMode.Live, distinctBanks: true);
+        bytes[0x4B548] = 11;
+        bytes[0x4B549] = 2;
+        var binPath = WriteBin(_folder, "fw06-switch.bin", bytes);
+        var tune = new TuneViewModel(AppSettings.Load(_folder));
+        await tune.OpenAsync(binPath, BundledXdf);
+        var ecu = FakeOverlayEcu.MapSwitchFw06((byte[])bytes.Clone(), MapSwitchMode.Live, initialSlot: 2);
+        using var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, new LiveEditStore(Path.Combine(_folder, "live-edits.json")));
+        await page.AttachLine(ecu);
+
+        Assert.True(page.HasMapSwitch);
+        Assert.Equal("firmware 0.6", page.OverlayLabel);
+        Assert.Equal(2, page.ActiveSlot);
+        Assert.Contains("Firmware 0.6 found · Slot 2", page.LinkText, StringComparison.Ordinal);
+        Assert.Equal(198, page.Maps.Count);
+
+        var row183 = page.Maps[183];
+        var row189 = page.Maps[189];
+        page.Selected = row183;
+        Assert.Contains("Slot 2", page.SelectedHeaderText, StringComparison.Ordinal);
+        page.Selected = row189;
+        Assert.Contains("Shared", page.SelectedHeaderText, StringComparison.Ordinal);
+
+        // Edit ID 183 (ip_dri_n_sp_is__tco) in Slot 2, send live, and Copy to Tune -> writes 0x72140, leaves 0x79F74 untouched.
+        var slot1Addr = OverlayCatalogue.MapsFw06[183].Address;
+        var slot2Addr = OverlayMapSwitch.TableAddress(183, 2)!.Value;
+        var slot1Before = tune.Document!.Image.Bytes.Slice(slot1Addr, 12).ToArray();
+        var slot2Before = tune.Document.Image.Bytes.Slice(slot2Addr, 12).ToArray();
+
+        page.Selected = row183;
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 2)), page.Editor.Message);
+        Assert.True(await page.SendAsync(row183), page.Problem);
+        Assert.Null(await page.CopyToTuneAsync([row183]));
+
+        Assert.Equal(slot1Before, tune.Document.Image.Bytes.Slice(slot1Addr, 12).ToArray());
+        Assert.NotEqual(slot2Before, tune.Document.Image.Bytes.Slice(slot2Addr, 12).ToArray());
+    }
 }

@@ -22,7 +22,14 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         return new FakeOverlayEcu(image, OverlayCatalogue.MapsFw04) { HeaderVersion = 11, Minor = 1, Layout = OverlayLayout.V111 };
     }
 
-    /// <summary>Firmware 0.4 with three-slot map switch (<c>H4SW</c> layout 1).</summary>
+    /// <summary>Firmware 0.6 single-slot (LTOV 11.2): 198 tables, 1,264 B RAM, 28-byte lookup index.</summary>
+    public static FakeOverlayEcu V112(byte[] image)
+    {
+        OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
+        return new FakeOverlayEcu(image, OverlayCatalogue.MapsFw06) { HeaderVersion = 11, Minor = 2, Layout = OverlayLayout.V112 };
+    }
+
+    /// <summary>Firmware 0.5 with three-slot map switch (<c>H4SW</c> layout 1, 183 tables).</summary>
     public static FakeOverlayEcu MapSwitch(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1)
     {
         OverlayMapSwitch.ValidateSlot(initialSlot);
@@ -43,7 +50,28 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         return ecu;
     }
 
-    /// <summary>A 512 KiB firmware 0.4 map-switch image with optional distinct Slot 2/3 values.</summary>
+    /// <summary>Firmware 0.6 with three-slot map switch (<c>H4SW</c> layout 1, 198 tables including switched IDs 183 and 185).</summary>
+    public static FakeOverlayEcu MapSwitchFw06(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1)
+    {
+        OverlayMapSwitch.ValidateSlot(initialSlot);
+        OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
+        var marker = OverlayMapSwitch.Marker(mode);
+        marker.CopyTo(image, OverlayMapSwitch.ProgramMarkerFileOffset);
+        marker.CopyTo(image, OverlayMapSwitch.CalibrationMarkerAddress);
+        var ecu = new FakeOverlayEcu(image, OverlayCatalogue.MapsFw06)
+        {
+            HeaderVersion = 11,
+            Minor = 2,
+            Layout = OverlayLayout.V112,
+            HeaderCodeStart = 0xB55C,
+            SwitchMode = mode,
+            SlotWord = OverlayMapSwitch.EncodeSlot(initialSlot),
+        };
+        ecu.ReloadLimiterForSlot();
+        return ecu;
+    }
+
+    /// <summary>A 512 KiB firmware 0.5 / 0.6 map-switch image with optional distinct Slot 2/3 values.</summary>
     public static byte[] MapSwitchImage(MapSwitchMode mode = MapSwitchMode.Live, int seed = 0, bool distinctBanks = true)
     {
         var image = CurrentImage(seed);
@@ -54,7 +82,7 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         // Copy Slot 1 tables and scalar banks into Slots 2 and 3, optionally tagging each slot distinctly.
         foreach (var index in OverlayMapSwitch.SwitchedTableIndices)
         {
-            var map = OverlayCatalogue.MapsFw04[index];
+            var map = OverlayCatalogue.MapsFw06[index];
             var slot1 = image.AsSpan(map.Address & 0x7FFFF, map.Bytes);
             var slot2Addr = OverlayMapSwitch.TableAddress(index, 2)!.Value;
             var slot3Addr = OverlayMapSwitch.TableAddress(index, 3)!.Value;
@@ -207,7 +235,7 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public byte[] Read(int address, int count)
     {
         var header = new byte[16]; "LTOV"u8.CopyTo(header); Put16(header, 4, (ushort)(HeaderVersion | Minor << 8)); Put16(header, 6, HeaderCodeStart);
-        Put16(header, 8, 0xC800); Put16(header, 10, 0xD000); Put16(header, 12, (ushort)Maps.Count); Put16(header, 14, HeaderMagic ?? (ushort)(0xC0D0 + HeaderVersion + (HeaderVersion == 11 && Minor == 1 ? 1 : 0)));
+        Put16(header, 8, 0xC800); Put16(header, 10, 0xD000); Put16(header, 12, (ushort)Maps.Count); Put16(header, 14, HeaderMagic ?? (ushort)(0xC0D0 + HeaderVersion + (HeaderVersion == 11 ? Minor : 0)));
         var list = Maps.SelectMany(m => new byte[] { (byte)(m.Address / 0x4000), 0,
             (byte)(m.Address % 0x4000), (byte)(m.Address % 0x4000 >> 8), (byte)m.Bytes, (byte)(m.Bytes >> 8), (byte)(m.ScalarGroup is null ? m.Flags : ScalarFlagsOverride ?? m.Flags), 0 }).ToArray();
         if (HasOverlay && address >= OverlayContract.HeaderAddress && address < OverlayContract.HeaderAddress + 16) return header.AsSpan(address - OverlayContract.HeaderAddress, count).ToArray();

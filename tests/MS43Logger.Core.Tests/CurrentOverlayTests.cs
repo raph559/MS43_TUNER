@@ -42,7 +42,7 @@ public sealed class CurrentOverlayTests
 
     public static TheoryData<int, int> OlderOverlays => new()
     {
-        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 2 }, { 12, 0 }, { 10, 6 },
+        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 3 }, { 12, 0 }, { 10, 6 },
     };
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed class CurrentOverlayTests
         var ecu = Ecu(); ecu.HeaderVersion = version; ecu.Minor = minor;
         var client = new OverlayClient(ecu); var detection = client.Detect();
         Assert.Contains($"overlay V{(minor == 0 ? version.ToString() : $"{version}.{minor}")}", detection.Problem);
-        Assert.Contains("firmware 0.5, 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
+        Assert.Contains("firmware 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
         Assert.Empty(detection.Flash);
         Assert.Null(detection.Catalogue);
         Assert.Throws<InvalidOperationException>(() => client.Status());
@@ -332,8 +332,61 @@ public sealed class CurrentOverlayTests
         image[0x4B549] = 2; Assert.False(OverlayV10.IsCurrent(image));
         image[0x4B548] = 9; image[0x4B549] = 0; Assert.False(OverlayV10.IsCurrent(image));
         image[0x4B548] = 11; Assert.True(OverlayProtocol.IsCurrent(image));
-        image[0x4B549] = 1; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.1
-        image[0x4B549] = 2; Assert.False(OverlayProtocol.IsCurrent(image));
+        image[0x4B549] = 1; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.1 (0.4 / 0.5)
+        image[0x4B549] = 2; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.2 (0.6)
+        image[0x4B549] = 3; Assert.False(OverlayProtocol.IsCurrent(image));
+    }
+
+    [Fact]
+    public void Fw06Detects198MapsMatchesBundledXdfAndFitsAll15NewMapsAndEightVeZones()
+    {
+        var ecu = FakeOverlayEcu.V112(FakeOverlayEcu.CurrentImage());
+        var client = new OverlayClient(ecu);
+        var detection = client.Detect();
+        Assert.Null(detection.Problem);
+        Assert.Equal("firmware 0.6", detection.Header!.Name);
+        Assert.Equal("Firmware 0.6", detection.Header.Title);
+        Assert.Equal(OverlayLayout.V112, client.Layout);
+        Assert.Equal(198, detection.Catalogue!.Count);
+        Assert.Equal(1264, client.Status().FreeBytes);
+
+        // Verify all 15 newly added maps (183..197) match the bundled MS43X001 XDF (address, byte count, element width).
+        var xdfPath = Path.Combine(AppContext.BaseDirectory, "definitions", "Siemens_MS43_MS43X001_512K_v1.0.0.xdf");
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); !File.Exists(xdfPath) && dir is not null; dir = dir.Parent)
+            xdfPath = Path.Combine(dir.FullName, "definitions", "Siemens_MS43_MS43X001_512K_v1.0.0.xdf");
+        using var xdfStream = File.OpenRead(xdfPath);
+        var xdf = MS43Logger.Core.Tuning.XdfDefinition.Load(xdfStream, xdfPath);
+        for (var id = 183; id <= 197; id++)
+        {
+            var map = detection.Catalogue[id];
+            Assert.Equal(id, map.Index);
+            var table = Assert.Single(xdf.Tables, t => t.Z.Data.Address == map.Address);
+            Assert.Equal(map.Bytes, table.Z.Data.Count * table.Z.Data.ElementBytes);
+            Assert.Equal(map.ElementBits, table.Z.Data.ElementBits);
+        }
+
+        // Send all 15 new maps simultaneously (932 data bytes + 10 overflow records * 8 + 28 B lookup index = 1,040 B).
+        for (var id = 183; id <= 197; id++)
+        {
+            var copy = detection.Flash[id].ToArray();
+            copy[0] ^= 0x15;
+            Assert.Equal(new SendResult(null, null), client.Send(id, copy, detection.Flash[id], client.Status()));
+        }
+        var all15 = client.Status();
+        Assert.Equal(OverlayLayout.V112, all15.Layout);
+        Assert.Equal(1264 - 932 - 10 * 8 - 28, all15.FreeBytes);
+        Assert.Null(client.Revert());
+
+        // All 8 VEs still fit simultaneously in 4-square (144 B) zones with the 28-byte bitmap (60 B free).
+        for (var ve = 143; ve <= 150; ve++)
+        {
+            var flash = detection.Flash[ve];
+            var copy = WithSquares(flash, ve, 0, 5, 10, 15);
+            Assert.Equal(new SendResult(null, null), client.Send(ve, copy, flash, client.Status()));
+        }
+        var eightVes = client.Status();
+        Assert.All(Enumerable.Range(143, 8), ve => Assert.True(eightVes.Tables[ve].ViaZone));
+        Assert.Equal(1264 - 8 * 144 - 3 * 8 - 28, eightVes.FreeBytes);
     }
 
     [Fact]

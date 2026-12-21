@@ -97,7 +97,7 @@ public sealed class FunTabTests
             var pops = fun.Features.Single(f => f.Key == "pops");
             Assert.False(pops.IsAvailable);
             Assert.Equal("Unavailable", pops.SwitchText);
-            Assert.Equal("This bin has no live overlay; the pops need firmware 0.5. Open a firmware 0.5 bin to set them.", pops.Unavailable);
+            Assert.Equal("This bin has no live overlay; the pops need firmware 0.6. Open a firmware 0.6 bin to set them.", pops.Unavailable);
             Assert.Equal("lc", fun.Selected!.Key);
 
             fun.Selected = pops;
