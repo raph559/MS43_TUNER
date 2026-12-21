@@ -6,9 +6,21 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
+### Added
+
+- **Firmware 0.6 (`LTOV` 11.2, 198 catalogue entries, 28-byte lookup index)**: adds 15 live-tunable tables on top of firmware `0.5` (preserving full three-slot `H4SW` map-switch support as well as single-slot builds):
+  - Idle / load compensation: `ip_dri_n_sp_is__tco` (183, `H4SW`-switched), `ip_isapwm_dri__tco` (184), `ip_dri_acin_n_sp_is__tco` (185, `H4SW`-switched), `ip_isapwm_acin__tco` (186), `ip_isapwm_dri_acin__tco` (187).
+  - ICV delete: `ip_pvs_isa_isapwm__isapwm` (188).
+  - Torque management (8HP / DCT / automatic conversions): `ip_tqi_pvs__n__pvs` (189), `ip_pvs_tqi__n__tqi` (190), `ip_iga_tqr__n__maf` (191), `ip_iga_tqr_amt__n__maf` (192).
+  - Tip-in & fast wall-film transients: `ip_ti_pvs__pvs__n` (193), `ip_ti_pvs_cr_ae__n` (194), `ip_ti_pvs_cr_pur__n` (195), `ip_ti_cr_pos_fast_wf__n` (196), `ip_ti_cr_neg_fast_wf__n` (197).
+- Per-slot `H4SW` baseline loading, live edit isolation, Copy to Tune and Android calibration writes now also cover `ip_dri_n_sp_is__tco` (183) and `ip_dri_acin_n_sp_is__tco` (185) on firmware `0.6` (10 switched live tables total, while keeping full backwards compatibility with firmware `0.5`, `0.4`, `0.3`, `v10.5` and `v10.4`).
+
 ### Changed
 
 - Read DS2 replies in blocks on serial ports to reduce delays during logging and live map detection. Each read stays within the current frame.
+- Bumped Android APK version to `0.6.0` (`versionCode 26`).
 
 ## [0.5.0] - 2026-12-16
 
