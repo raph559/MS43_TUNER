@@ -280,7 +280,7 @@ public sealed class LiveMapsController
         if (StateOf(index) is null or OverlayState.Free && !OverlayMemory.CanLoad(index, status))
         {
             if (_maps.TryGetValue(index, out var item) && item.Map.Group == "VE" && OverlayMemory.LoadedVe(status) is { } other)
-                return status.Layout == OverlayLayout.V111
+                return status.Layout.HasZones
                     ? $"The live RAM has no room for another VE. Free {other.ShortName} first."
                     : $"Only one VE map fits in RAM. Free {other.ShortName} first.";
             return "No room in the ECU for this map: free another map first.";

@@ -42,7 +42,7 @@ public static class OverlayZones
     public static int BytesOf(int zone) => BytesForSlots(SlotsOf(zone));
 
     public static bool HasZones(OverlayStatus status) =>
-        status.Layout == OverlayLayout.V111 && status.Tables.Count >= First + Count;
+        status.Layout.HasZones && status.Tables.Count >= First + Count;
 
     public static int? SmallestZoneOf(int table, OverlayStatus status) =>
         HasZones(status) && IsVe(table) ? ZoneId(table, 0) : null;

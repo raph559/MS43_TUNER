@@ -5,10 +5,10 @@ namespace MS43Logger.Core.LiveTuning;
 /// <summary>Session framing, stamped mutations and eight-byte patches for the current overlay.</summary>
 public static class OverlayProtocol
 {
-    // V10.5 moves Fun defaults to calibration; V11.0 adds 16-bit VE maps; V11.1 adds 1,264 B RAM + VE zones (0.4) and H4SW map switch (0.5).
+    // V10.5 moves Fun defaults to calibration; V11.0 adds 16-bit VE maps; V11.1 adds 1,264 B RAM + VE zones (0.4) and H4SW map switch (0.5); V11.2 adds 15 more live tables (0.6).
     public const int Version = 10, Minor = 4, NewestMinor = 5, VeVersion = 11;
     /// <summary>The firmware to flash for live tuning, and every firmware this app speaks, as users know them.</summary>
-    public const string Label = "0.5", Labels = "firmware 0.5, 0.4, 0.3, v10.5 or v10.4";
+    public const string Label = "0.6", Labels = "firmware 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4";
 
     public const int PatchBytes = 8;
     // Shorter <= 80-byte DS2 write frames reduce 125 kbaud ISR overrun exposure while staying well inside the
@@ -98,10 +98,10 @@ public static class OverlayProtocol
     }
 
     private static bool Supported(int version, int minor) =>
-        (version, minor) is (Version, >= Minor and <= NewestMinor) or (VeVersion, 0 or 1);
+        (version, minor) is (Version, >= Minor and <= NewestMinor) or (VeVersion, 0 or 1 or 2);
 
-    /// <summary>The header magic's low byte: D0h plus the version, and one more for V11.1, whose RAM layout differs.</summary>
-    public static int MagicLow(OverlayHeader header) => 0xD0 + header.Version + (header is { Version: VeVersion, Minor: 1 } ? 1 : 0);
+    /// <summary>The header magic's low byte: D0h plus the version, plus the minor on V11.x whose RAM/bitmap layouts differ.</summary>
+    public static int MagicLow(OverlayHeader header) => 0xD0 + header.Version + (header.Version == VeVersion ? header.Minor : 0);
 
     public static bool IsCurrent(OverlayHeader? header) => header is not null && Supported(header.Version, header.Minor);
 

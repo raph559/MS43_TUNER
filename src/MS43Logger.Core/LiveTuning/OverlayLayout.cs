@@ -17,6 +17,12 @@ public sealed record OverlayLayout(int PoolAAddress, int PoolAEnd, int PoolAStor
     /// at logical 1040, starts as offset/8, and a 24-byte lookup index for 183 tables.</summary>
     public static readonly OverlayLayout V111 = new(0x41B90, 1036, 1036, 1040, 8, 1264, 24);
 
+    /// <summary>V11.2 (firmware 0.6): V11.1's 1,264-byte pools with a 28-byte lookup index for 198 tables.</summary>
+    public static readonly OverlayLayout V112 = new(0x41B90, 1036, 1036, 1040, 8, 1264, 28);
+
+    /// <summary>Whether this layout supports 4-tier sparse VE zones (V11.1 and V11.2).</summary>
+    public bool HasZones => PoolAEnd >= 1036;
+
     /// <summary>The logical end of pool B.</summary>
     public int CopyEnd => PoolBStart + OverlayMemory.PoolBBytes;
 
@@ -29,6 +35,10 @@ public sealed record OverlayLayout(int PoolAAddress, int PoolAEnd, int PoolAStor
     /// <summary>The logical place of an overflow directory record (slot 5 on) in pool B.</summary>
     public int RecordOffset(int slot) => PoolBStart + 4 * (slot - OverlayMemory.BaseSlots);
 
-    public static OverlayLayout For(OverlayHeader? header) =>
-        header is { Version: OverlayProtocol.VeVersion, Minor: 1 } ? V111 : Standard;
+    public static OverlayLayout For(OverlayHeader? header) => header switch
+    {
+        { Version: OverlayProtocol.VeVersion, Minor: 2 } => V112,
+        { Version: OverlayProtocol.VeVersion, Minor: 1 } => V111,
+        _ => Standard,
+    };
 }

@@ -59,12 +59,39 @@ public static class OverlayCatalogue
                 ElementBits: 16, Reserved: true) { ShortName = $"VE{i + 1} zone ({slots})" })))
         .ToArray());
 
-    // Status has no minor byte: the header's layout tells firmware 0.4 (zones) from V11.0. Both V10 layouts have the
-    // same IDs and lengths.
+    /// <summary>
+    /// Firmware 0.6 (LTOV 11.2) adds 15 live-tunable tables (IDs 183..197): idle load compensation, ICV delete,
+    /// torque management (8HP/DCT/auto) and tip-in / fast wall-film transients.
+    /// </summary>
+    private static IReadOnlyList<OverlayMap> ExtraMapsFw06 { get; } = Array.AsReadOnly(new[]
+    {
+        Word(183, "ip_dri_n_sp_is__tco", "Idle speed", 0x79F74, 12),
+        Word(184, "ip_isapwm_dri__tco", "Idle airflow", 0x7A540, 12),
+        Word(185, "ip_dri_acin_n_sp_is__tco", "Idle speed", 0x79F10, 12),
+        Word(186, "ip_isapwm_acin__tco", "Idle airflow", 0x7A35C, 12),
+        Word(187, "ip_isapwm_dri_acin__tco", "Idle airflow", 0x7A54C, 12),
+        Word(188, "ip_pvs_isa_isapwm__isapwm", "Idle airflow", 0x7BA30, 24),
+        Word(189, "ip_tqi_pvs__n__pvs", "Torque management", 0x7E8D4, 288),
+        Word(190, "ip_pvs_tqi__n__tqi", "Torque management", 0x7BA6E, 288),
+        new OverlayMap(191, "ip_iga_tqr__n__maf", "Torque management", 0x776C6, 72, false),
+        new OverlayMap(192, "ip_iga_tqr_amt__n__maf", "Torque management", 0x7770E, 72, false),
+        new OverlayMap(193, "ip_ti_pvs__pvs__n", "Wall-film / transients", 0x78CC6, 96, false),
+        new OverlayMap(194, "ip_ti_pvs_cr_ae__n", "Wall-film / transients", 0x78D26, 8, false),
+        new OverlayMap(195, "ip_ti_pvs_cr_pur__n", "Wall-film / transients", 0x78D2E, 8, false),
+        new OverlayMap(196, "ip_ti_cr_pos_fast_wf__n", "Wall-film / transients", 0x78B2B, 8, false),
+        new OverlayMap(197, "ip_ti_cr_neg_fast_wf__n", "Wall-film / transients", 0x78B23, 8, false),
+    });
+
+    /// <summary>Firmware 0.6 (LTOV 11.2, 198 catalogue entries): firmware 0.4/0.5 plus 15 additional live-tunable tables.</summary>
+    public static IReadOnlyList<OverlayMap> MapsFw06 { get; } = Array.AsReadOnly(MapsFw04.Concat(ExtraMapsFw06).ToArray());
+
+    // Status has no minor byte: the header's layout distinguishes firmware 0.6 (V112), 0.4/0.5 (V111) and 0.3 (V11.0).
+    // Both V10 layouts have the same IDs and lengths.
     internal static IReadOnlyList<OverlayMap> ForAllocation(int version, OverlayLayout? layout = null) => version switch
     {
         OverlayProtocol.Version => Maps,
-        OverlayProtocol.VeVersion => layout == OverlayLayout.V111 ? MapsFw04 : MapsV11,
+        OverlayProtocol.VeVersion => layout == OverlayLayout.V112 ? MapsFw06
+            : layout == OverlayLayout.V111 ? MapsFw04 : MapsV11,
         _ => throw new InvalidDataException("Unknown live allocation layout."),
     };
 
@@ -73,7 +100,8 @@ public static class OverlayCatalogue
 
     /// <summary>The catalogue of the overlay in <paramref name="header"/>; V10.4's without one.</summary>
     public static IReadOnlyList<OverlayMap> For(OverlayHeader? header) =>
-        header is { Version: OverlayProtocol.VeVersion, Minor: 1 } ? MapsFw04
+        header is { Version: OverlayProtocol.VeVersion, Minor: 2 } ? MapsFw06
+        : header is { Version: OverlayProtocol.VeVersion, Minor: 1 } ? MapsFw04
         : header is { Version: OverlayProtocol.VeVersion, Minor: 0 } ? MapsV11 : For(header?.Minor ?? 4);
 
     private static IReadOnlyList<OverlayMap> LoadCatalogue()
