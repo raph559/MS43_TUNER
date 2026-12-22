@@ -82,7 +82,7 @@ Open a bin with its TunerPro XDF and edit it, as a grid (the picture at the top 
 
 ### Live tuning
 
-Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.6** (overlay `11.2`, 198 entries, with or without `H4SW` map switch), **firmware 0.5** (three-slot map switch `H4SW`), **firmware 0.4** (overlay `11.1`), **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
+Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.6** (198 entries, with or without the `H4SW` map switch), **firmware 0.5** (three-slot map switch `H4SW`), **firmware 0.4**, **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
 
 - **Firmware 0.6** adds **15 new live-tunable tables** (198 catalogue entries, 28-byte lookup index) on top of the three-slot map switch, 1,264-byte RAM layout and 4-tier sparse VE zones: Drive/A/C idle speed & airflow compensation (`ip_dri_n_sp_is__tco`, `ip_isapwm_dri__tco`, `ip_dri_acin_n_sp_is__tco`, `ip_isapwm_acin__tco`, `ip_isapwm_dri_acin__tco`), ICV delete (`ip_pvs_isa_isapwm__isapwm`), torque management for 8HP/DCT/auto swaps (`ip_tqi_pvs__n__pvs`, `ip_pvs_tqi__n__tqi`, `ip_iga_tqr__n__maf`, `ip_iga_tqr_amt__n__maf`), and tip-in / fast wall-film transients (`ip_ti_pvs__pvs__n`, `ip_ti_pvs_cr_ae__n`, `ip_ti_pvs_cr_pur__n`, `ip_ti_cr_pos_fast_wf__n`, `ip_ti_cr_neg_fast_wf__n`). `ip_dri_n_sp_is__tco` and `ip_dri_acin_n_sp_is__tco` are fully integrated into the three-slot map switch.
 - **Firmware 0.5** adds a **three-slot map switch (`H4SW`)** on top of the 1,264-byte RAM layout and 4-tier sparse VE zones (steering-wheel cruise `+/-` by default, or stationary brake + throttle with `--map-switch pedal`). MS43 Tuner shows the active slot (1–3) and per-slot/shared map scope, reads each slot's flash baselines and limiter hysteresis, opens slot-bound `6D 0A` sessions, reloads automatically on slot changes (re-arming the live watch and isolating saved edits per slot), and routes Copy to Tune and Android permanent calibration writes to the active slot's calibration bank.
@@ -161,8 +161,8 @@ MS43 Tuner is developed in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULA
 
 ## Install
 
-For three-slot map switching, sparse multi-size VE zones and 1,264 B live RAM, pair [MS43 Tuner v0.5.0](https://github.com/raph559/MS43_TUNER/releases/tag/v0.5.0) with [firmware 0.5](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v0.5.0) (it also supports `0.4`, `0.3 / v11.0`, `v10.5` and `v10.4`).
-Older releases: `v0.3.0` pairs with `v11.0`, and `v0.2.0` supports `v10.4` only.
+Pair MS43 Tuner `0.6` ([releases](https://github.com/raph559/MS43_TUNER/releases)) with firmware `0.6` ([releases](https://github.com/raph559/MS43X001_CUSTOM/releases)). It also supports firmware `0.5`, `0.4`, `0.3` (`v11.0`), `v10.5` and `v10.4`. MS43 Tuner `v0.5.0` and older do not recognise firmware `0.6`.
+Older releases: `v0.5.0` pairs with firmware `0.5`, `v0.4.0` with `0.4`, `v0.3.0` with `v11.0`, and `v0.2.0` supports `v10.4` only.
 
 Download packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page:
 - Windows (`win-x64`): `MS43Tuner-<version>-win-x64.zip` (desktop app) and `MS43Tuner-CLI-<version>-win-x64.zip` (command-line tool), self-contained single-file builds with `Siemens_MS43_MS43X001_512K_v1.0.0.xdf` included alongside the executables (not code-signed, so Windows SmartScreen may ask before first launch).
@@ -311,7 +311,7 @@ Bins are never committed. Keep your own bins and any stock XDFs out of issues an
 
 The overlay has its own repository, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM), with its full history, under GPL-3.0 like MS43X001, which it modifies. Its build takes your own MS43X001 bin and adds only the overlay's code; no bin is published. MS43X001 itself is by the MS4X project and is built on Siemens's MS430069 software.
 
-Firmware `0.4` (`LTOV 11.1`, `1,264` B live RAM and multi-size VE zones) has been verified in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) as well as my car and a physical 8 KiB bench MS43 ECU (community bench run at 1,000 simulated crank RPM, `VE1–VE8`, all four zone tiers, `125 kbaud`). Wider vehicle validation is still pending. Keep your original bin, and flash the overlay bin only if you can flash back.
+Firmware `0.4` (`1,264` B live RAM and multi-size VE zones) has been verified in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) as well as my car and a physical 8 KiB bench MS43 ECU (community bench run at 1,000 simulated crank RPM, `VE1–VE8`, all four zone tiers, `125 kbaud`). The map switch of firmware `0.5` has run on a physical bench ECU. Firmware `0.6` has only run in the emulator so far. Wider vehicle validation is still pending. Keep your original bin, and flash the overlay bin only if you can flash back.
 
 Sources for the logger:
 
