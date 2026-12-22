@@ -6,11 +6,11 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-20
+## [0.6.0] - 2026-12-22
 
 ### Added
 
-- **Firmware 0.6 (`LTOV` 11.2, 198 catalogue entries, 28-byte lookup index)**: adds 15 live-tunable tables on top of firmware `0.5` (preserving full three-slot `H4SW` map-switch support as well as single-slot builds):
+- **Firmware 0.6 (198 catalogue entries, 28-byte lookup index)**: adds 15 live-tunable tables on top of firmware `0.5` (preserving full three-slot `H4SW` map-switch support as well as single-slot builds):
   - Idle / load compensation: `ip_dri_n_sp_is__tco` (183, `H4SW`-switched), `ip_isapwm_dri__tco` (184), `ip_dri_acin_n_sp_is__tco` (185, `H4SW`-switched), `ip_isapwm_acin__tco` (186), `ip_isapwm_dri_acin__tco` (187).
   - ICV delete: `ip_pvs_isa_isapwm__isapwm` (188).
   - Torque management (8HP / DCT / automatic conversions): `ip_tqi_pvs__n__pvs` (189), `ip_pvs_tqi__n__tqi` (190), `ip_iga_tqr__n__maf` (191), `ip_iga_tqr_amt__n__maf` (192).
@@ -167,7 +167,10 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 - The Definition and Port pickers in the header open again: only the header's background drags the window.
 - Clicking a row in the Tune rail or the Compare list no longer moves the list: the clicked row stays where it was while Recent grows or the list is rebuilt.
 
-[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.6.0-rc.1...HEAD
+[0.6.0]: https://github.com/raph559/MS43_TUNER/compare/v0.5.0...v0.6.0-rc.1
+[0.5.0]: https://github.com/raph559/MS43_TUNER/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/raph559/MS43_TUNER/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/raph559/MS43_TUNER/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/raph559/MS43_TUNER/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/raph559/MS43_TUNER/releases/tag/v0.1.0
