@@ -311,7 +311,7 @@ Bins are never committed. Keep your own bins and any stock XDFs out of issues an
 
 The overlay has its own repository, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM), with its full history, under GPL-3.0 like MS43X001, which it modifies. Its build takes your own MS43X001 bin and adds only the overlay's code; no bin is published. MS43X001 itself is by the MS4X project and is built on Siemens's MS430069 software.
 
-Firmware `0.4` (`1,264` B live RAM and multi-size VE zones) has been verified in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) as well as my car and a physical 8 KiB bench MS43 ECU (community bench run at 1,000 simulated crank RPM, `VE1–VE8`, all four zone tiers, `125 kbaud`). The map switch of firmware `0.5` has run on a physical bench ECU. Firmware `0.6` has only run in the emulator so far. Wider vehicle validation is still pending. Keep your original bin, and flash the overlay bin only if you can flash back.
+Firmware `0.4` (`1,264` B live RAM and multi-size VE zones) has been verified in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) as well as my car and a physical 8 KiB bench MS43 ECU (community bench run at 1,000 simulated crank RPM, `VE1–VE8`, all four zone tiers, `125 kbaud`). The map switch of firmware `0.5` has run on a physical bench ECU. Firmware `0.6` has run in the emulator and on a real ECU. Wider vehicle validation is still pending. Keep your original bin, and flash the overlay bin only if you can flash back.
 
 Sources for the logger:
 
