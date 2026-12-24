@@ -47,15 +47,6 @@ public class LiveTuningViewTests
     }
 
     [AvaloniaFact]
-    public void TheNotProvenNote_IsShown()
-    {
-        var (window, _) = Shown();
-        var note = Find.Named<TextBlock>(window, "LiveTuningNotProven");
-        Assert.True(note.IsEffectivelyVisible);
-        Assert.Equal("The live-tuning overlay has been tested in the emulator. Real ECU operation remains unvalidated.", note.Text);
-    }
-
-    [AvaloniaFact]
     public void ReadOnly_ShowsTheReason_AndDisablesTheGrid()
     {
         var (window, _) = Shown();

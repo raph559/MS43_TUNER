@@ -6,6 +6,10 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+### Removed
+
+- The note under Link in the Live tuning tab that said the overlay had not been validated on a real ECU.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

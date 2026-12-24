@@ -235,8 +235,6 @@
                 </Expander>
                 <TextBlock Classes="label" Text="Link" Margin="0,12,0,0" />
                 <TextBlock Name="LiveTuningLink" Classes="body" Text="{Binding LinkText}" TextWrapping="Wrap" />
-                <TextBlock Name="LiveTuningNotProven" Classes="body" TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}"
-                           Text="The live-tuning overlay has been tested in the emulator. Real ECU operation remains unvalidated." />
             </StackPanel>
             </ScrollViewer>
         </Border>
