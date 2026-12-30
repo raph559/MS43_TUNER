@@ -6,6 +6,10 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+### Changed
+
+- MS43 Tuner now uses the [MS43 Source Available License 1.0](LICENSE). Professional use and free sharing remain allowed. Paid distribution and paid access require prior written permission. Earlier GPL grants, including v0.6.5-rc.1, remain valid.
+
 ## [0.6.5-rc.1] - 2026-12-30
 
 ### Added
