@@ -61,6 +61,7 @@ public sealed class OverlayLayoutTests
     [InlineData(1, 183)]
     [InlineData(2, 198)]
     [InlineData(3, 202)]
+    [InlineData(4, 203)]
     public void EachV11MinorHasItsOwnTableCount(int minor, int tables) =>
         Assert.Equal(tables, OverlayCatalogue.For(new OverlayHeader(11, 0xB554, 0xE136, 0xFE60, tables, minor)).Count);
 

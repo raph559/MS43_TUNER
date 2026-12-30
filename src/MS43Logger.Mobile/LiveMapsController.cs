@@ -19,7 +19,7 @@ public sealed record LiveMapEntry(int Index, string Title, string Group, string 
 /// (<see cref="FunController"/>), as the PC's Live tuning and Fun tabs share theirs, so there is one editing session
 /// with the ECU. The page comes from the ECU's flash; a map's axis breakpoints are read from the ECU (DS2 command 06)
 /// the first time it is opened, and until they are, the grid is headed by row and column numbers, never by made-up
-/// values. Nothing reaches the ECU without Send. The V10 overlay sets no limit on how far a cell may move from its
+/// values. Auto-send is opt-in per map. The V10 overlay sets no limit on how far a cell may move from its
 /// flashed value, in either direction (the ±8 steps and the richer-only rule were protocol 2's): what a cell can hold
 /// is the only bound, and the XDF's range is said, not enforced.
 /// </summary>
@@ -29,17 +29,24 @@ public sealed class LiveMapsController
     private readonly Dictionary<int, (OverlayMap Map, XdfTable Table)> _maps = new();
     private readonly HashSet<int> _axesRead = new();
     private int _selected = -1;
+    private LiveAutoSend? _autoSend;
 
     public LiveMapsController(FunController owner)
     {
         _owner = owner ?? throw new ArgumentNullException(nameof(owner));
         RebuildMaps();
         owner.PageRebuilt += (_, _) => RebuildMaps();
-        owner.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+        owner.LineChanging += (_, _) => StopAutoSend();
+        owner.Changed += (_, _) =>
+        {
+            if (_autoSend is not null && (!_autoSend.IsCurrent || WhyNotSend is not null)) StopAutoSend();
+            Changed?.Invoke(this, EventArgs.Empty);
+        };
     }
 
     private void RebuildMaps()
     {
+        StopAutoSend();
         _axesRead.Clear();
         _maps.Clear();
         var entries = new List<LiveMapEntry>();
@@ -86,7 +93,40 @@ public sealed class LiveMapsController
 
     public string SlotScopeText(int index) => !HasMapSwitch ? string.Empty : OverlayMapSwitch.IsSwitched(index) ? $"Slot {ActiveSlot}" : "Shared";
 
-    public Task<bool> SelectSlotAsync(int slot) => _owner.SelectSlotAsync(slot);
+    public Task<bool> SelectSlotAsync(int slot)
+    {
+        StopAutoSend();
+        return _owner.SelectSlotAsync(slot);
+    }
+
+    public bool CanAutoSend => AutoSend || (Selected is not null && WhyNotSend is null && !HasUnsent(_selected));
+
+    public bool AutoSend
+    {
+        get => _autoSend is not null;
+        set
+        {
+            if (value == AutoSend) return;
+            if (value)
+            {
+                if (!CanAutoSend || _owner.Session is not { } session) return;
+                _autoSend = new LiveAutoSend(session, _selected, error =>
+                {
+                    if (error is not null) StopAutoSend();
+                    _owner.SyncPageIfSlotChanged();
+                    _owner.Notify(error);
+                });
+            }
+            else StopAutoSend();
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void StopAutoSend()
+    {
+        _autoSend?.Stop();
+        _autoSend = null;
+    }
 
     public LiveMapEntry? Selected => Entries.FirstOrDefault(entry => entry.Index == _selected);
 
@@ -100,6 +140,7 @@ public sealed class LiveMapsController
     public async Task SelectAsync(int index)
     {
         if (!_maps.ContainsKey(index)) return;
+        if (_selected != index) StopAutoSend();
         _selected = index;
         _owner.Notify(null);
         await ReadAxesAsync(index);
@@ -218,13 +259,30 @@ public sealed class LiveMapsController
         return Edit(table => TableEdits.Paste(_owner.Page!, table, row, col, cells), "Paste");
     }
 
-    public bool Undo() => _owner.Undo();
+    public bool Undo() => ChangeHistory(_owner.Undo);
 
-    public bool Redo() => _owner.Redo();
+    public bool Redo() => ChangeHistory(_owner.Redo);
+
+    private bool ChangeHistory(Func<bool> apply)
+    {
+        if (_autoSend is null || !_maps.TryGetValue(_selected, out var map)) return apply();
+        var before = PageCopy(map.Map);
+        if (!apply()) return false;
+        var after = PageCopy(map.Map);
+        if (!before.AsSpan().SequenceEqual(after)) QueueEdit(map.Map);
+        return true;
+    }
+
+    private void QueueEdit(OverlayMap map)
+    {
+        if (_owner.KeepProblem is not null) AutoSend = false;
+        else _autoSend?.Edit(PageCopy(map));
+    }
 
     /// <summary>The selected map back to its flashed values on the page (one undo step); the ECU is not told.</summary>
     public bool ResetToFlash()
     {
+        AutoSend = false;
         if (_owner.Page is not { } page || _owner.Flash is not { } flash || !_maps.TryGetValue(_selected, out var map)) return false;
         var source = page.Image.ToArray();
         flash[map.Map.Index].CopyTo(source, map.Map.Address & 0x7FFFF);
@@ -236,6 +294,7 @@ public sealed class LiveMapsController
     /// <summary>Sends the selected map and switches it on. True when the ECU took it.</summary>
     public async Task<bool> SendAsync()
     {
+        AutoSend = false;
         var failure = await SendOneAsync(_selected);
         _owner.Notify(failure);
         return failure is null;
@@ -250,6 +309,7 @@ public sealed class LiveMapsController
     /// </summary>
     public async Task<bool> SendAllUnsentAsync()
     {
+        AutoSend = false;
         var unsent = Unsent;
         if (unsent.Count == 0)
         {
@@ -326,6 +386,7 @@ public sealed class LiveMapsController
 
     private async Task<bool> Run(Func<LiveTuningSession, Task<OverlayReason?>> action)
     {
+        AutoSend = false;
         if (!IsLive || _owner.Session is not { } session)
         {
             _owner.Notify(ReadOnlyReason ?? "The ECU link is not ready.");
@@ -357,6 +418,7 @@ public sealed class LiveMapsController
         {
             var edit = plan(map.Table);
             history.Apply(edit, $"{label}: {map.Table.Title}");
+            if (edit.Changes.Count > 0) QueueEdit(map.Map);
             _owner.Notify(edit.Warnings.Count > 0 ? string.Join(" ", edit.Warnings) : edit.Changes.Count == 0 ? "Nothing changed: the cells already hold that." : null);
             return edit.Changes.Count > 0;
         }

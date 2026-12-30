@@ -6,6 +6,8 @@
     <Product>MS43 Tuner</Product>
     <AssemblyTitle>MS43 Tuner</AssemblyTitle>
     <TargetFramework>net10.0</TargetFramework>
+    <Version>0.6.5</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- The app's mark (the dial in the header) on a Night tile: the exe's icon, so Explorer and a pinned taskbar button show it. -->

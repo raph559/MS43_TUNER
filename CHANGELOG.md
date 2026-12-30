@@ -6,6 +6,18 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+## [0.6.5-rc.1] - 2026-12-30
+
+### Added
+
+- Firmware 0.6.5 support with 203 catalogue entries. The fixed boost duty curve `ip_bc_fixed_pwm__n` is now editable live in the active slot.
+- Optional auto-send on Windows and Android. Enable it on a map with no pending edits. After 400 ms without another edit, Tuner sends the latest values for that map to RAM. Changing slots or disconnecting cancels pending edits in the queue.
+
+### Fixed
+
+- The MS43X001 logger now assigns the two additive fuel trims to the correct banks in normal and Watch frames.
+- The [matching firmware](https://github.com/raph559/MS43X001_CUSTOM/releases/tag/v0.6.5-rc.1) updates the Auto-Blip target under braking from fresh ASC1 vehicle speed, corrects the air counter during fuel cut and restores ambient pressure updates.
+
 ## [0.6.1] - 2026-12-28
 
 ### Added
@@ -187,7 +199,8 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 - The Definition and Port pickers in the header open again: only the header's background drags the window.
 - Clicking a row in the Tune rail or the Compare list no longer moves the list: the clicked row stays where it was while Recent grows or the list is rebuilt.
 
-[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.6.5-rc.1...HEAD
+[0.6.5-rc.1]: https://github.com/raph559/MS43_TUNER/compare/v0.6.1...v0.6.5-rc.1
 [0.6.1]: https://github.com/raph559/MS43_TUNER/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/raph559/MS43_TUNER/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/raph559/MS43_TUNER/compare/v0.4.0...v0.5.0

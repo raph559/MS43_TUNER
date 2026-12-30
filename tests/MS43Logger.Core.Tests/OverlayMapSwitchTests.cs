@@ -346,4 +346,31 @@ public sealed class OverlayMapSwitchTests
         Assert.Equal(3, session.ActiveSlot);
         Assert.Equal(image.AsSpan(0x7635C, 16).ToArray(), session.Detection!.Flash[198]);
     }
+
+    [Fact]
+    public async Task Firmware065FixedBoostEditsFollowTheSelectedBank()
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(MapSwitchMode.Live, distinctBanks: true);
+        var ecu = FakeOverlayEcu.MapSwitchFw065(image, initialSlot: 2);
+        var session = new LiveTuningSession(ecu);
+        var detection = await session.StartAsync();
+        Assert.Null(detection.Problem);
+        Assert.Equal("firmware 0.6.5", detection.Header!.Name);
+        Assert.Equal(0xDF, OverlayProtocol.MagicLow(detection.Header));
+        Assert.Equal(OverlayLayout.V114, OverlayLayout.For(detection.Header));
+        Assert.Equal(203, detection.Catalogue!.Count);
+        Assert.Equal("ip_bc_fixed_pwm__n", detection.Catalogue[202].Key);
+        Assert.Equal(16, detection.Catalogue[202].ElementBits);
+        byte[] Bank(int slot) => image.AsSpan(OverlayMapSwitch.TableAddress(202, slot)!.Value, 24).ToArray();
+        Assert.Equal(Bank(2), detection.Flash[202]);
+        var edit = Bank(2);
+        edit[8] ^= 1;
+        Assert.Null((await session.SendAsync(202, edit)).Refused);
+        Assert.Equal(OverlayState.On, session.Last!.Tables[202].State);
+        Assert.Null(await session.RevertAsync());
+        Assert.True(ecu.SwitchSlotOnCar(3));
+        await session.TickAsync();
+        Assert.Equal(Bank(3), session.Detection!.Flash[202]);
+        Assert.NotEqual(Bank(2), Bank(3));
+    }
 }

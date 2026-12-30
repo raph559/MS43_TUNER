@@ -81,7 +81,7 @@ public static class OverlayMapSwitch
         new("bc_mreq98", 0x7DAFC, 144, null),
         new("bc_mreqE85", 0x7DB98, 144, null),
         new("bc_pilot", 0x7D9AC, 192, null),
-        new("bc_fixpwm", 0x7D994, 24, null),
+        new("bc_fixpwm", 0x7D994, 24, 202),
         new("n_sp_is", 0x7B674, 12, 127),
         new("dri_n_sp_is", 0x79F74, 12, 183),
         new("acin_n_sp_is", 0x7955E, 12, 129),
@@ -92,7 +92,7 @@ public static class OverlayMapSwitch
 
     private static readonly Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> SwitchedLiveTables = BuildLiveTableMap();
 
-    /// <summary>Canonical live catalogue indices of the switched tables (8 on firmware 0.5, 10 from firmware 0.6 on).</summary>
+    /// <summary>Canonical live catalogue indices of the switched tables (8 on firmware 0.5, 10 on 0.6 and 0.6.1, 11 on 0.6.5).</summary>
     public static IReadOnlyCollection<int> SwitchedTableIndices => SwitchedLiveTables.Keys;
 
     private static Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> BuildLiveTableMap()
@@ -200,7 +200,7 @@ public static class OverlayMapSwitch
     public static bool IsSwitchedGroup(int tableIndex) =>
         tableIndex is OverlaySettings.LaunchControl or OverlaySettings.NoLiftShift or OverlaySettings.RollingAntiLag;
 
-    /// <summary>Whether <paramref name="tableIndex"/> has per-slot flash storage (one of the 8 live tables or 3 feature groups).</summary>
+    /// <summary>Whether <paramref name="tableIndex"/> has per-slot flash storage (switched live tables and three feature groups).</summary>
     public static bool IsSwitched(int tableIndex) => SwitchedLiveTables.ContainsKey(tableIndex) || IsSwitchedGroup(tableIndex);
 
     /// <summary>Whether byte <paramref name="groupOffset"/> (0..23 across LC/NLS/RAL) stays shared across all 3 slots.</summary>

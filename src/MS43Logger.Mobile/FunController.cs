@@ -160,6 +160,7 @@ public sealed class FunController
 
     /// <summary>Raised when the page is built again (another flash, a first connect): what was read into the old one is gone.</summary>
     internal event EventHandler? PageRebuilt;
+    internal event EventHandler? LineChanging;
 
     /// <summary>Says what an action of the map editor has to say, and tells the screens.</summary>
     internal void Notify(string? problem)
@@ -226,6 +227,7 @@ public sealed class FunController
     /// </summary>
     public async Task AttachAsync(IDs2Line? line)
     {
+        LineChanging?.Invoke(this, EventArgs.Empty);
         var attachment = ++_attachments;
         _line = line;
         if (line is null)

@@ -42,7 +42,7 @@ public sealed class CurrentOverlayTests
 
     public static TheoryData<int, int> OlderOverlays => new()
     {
-        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 4 }, { 12, 0 }, { 10, 6 },
+        { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 }, { 6, 0 }, { 7, 0 }, { 8, 0 }, { 8, 5 }, { 9, 0 }, { 10, 0 }, { 10, 1 }, { 10, 2 }, { 10, 3 }, { 11, 5 }, { 12, 0 }, { 10, 6 },
     };
 
     /// <summary>
@@ -67,7 +67,7 @@ public sealed class CurrentOverlayTests
         var ecu = Ecu(); ecu.HeaderVersion = version; ecu.Minor = minor;
         var client = new OverlayClient(ecu); var detection = client.Detect();
         Assert.Contains($"overlay V{(minor == 0 ? version.ToString() : $"{version}.{minor}")}", detection.Problem);
-        Assert.Contains("firmware 0.6.1, 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
+        Assert.Contains("firmware 0.6.5, 0.6.1, 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4 only", detection.Problem);
         Assert.Empty(detection.Flash);
         Assert.Null(detection.Catalogue);
         Assert.Throws<InvalidOperationException>(() => client.Status());
@@ -335,7 +335,8 @@ public sealed class CurrentOverlayTests
         image[0x4B549] = 1; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.1 (0.4 / 0.5)
         image[0x4B549] = 2; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.2 (0.6)
         image[0x4B549] = 3; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.3 (0.6.1)
-        image[0x4B549] = 4; Assert.False(OverlayProtocol.IsCurrent(image));
+        image[0x4B549] = 4; Assert.True(OverlayProtocol.IsCurrent(image));            // V11.4 (0.6.5)
+        image[0x4B549] = 5; Assert.False(OverlayProtocol.IsCurrent(image));
     }
 
     [Fact]

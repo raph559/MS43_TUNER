@@ -29,6 +29,20 @@ public sealed class LiveTuningSession(IDs2Line line)
     private LimiterSettings? _limiterIntent;
     private LimiterSettings? _limiterFlash;
     private bool _adopted;
+    private readonly HashSet<int> _automatic = new();
+    private int _editEpoch;
+    internal int EditEpoch => Volatile.Read(ref _editEpoch);
+
+    private void EndAutomaticEdits()
+    {
+        Interlocked.Increment(ref _editEpoch);
+        foreach (var table in _automatic)
+        {
+            _intent[table] = MapIntent.None;
+            _sent[table] = null;
+        }
+        _automatic.Clear();
+    }
 
     public event EventHandler<OverlayStatus>? StatusChanged;
 
@@ -51,6 +65,7 @@ public sealed class LiveTuningSession(IDs2Line line)
     /// <summary>Moves the session to a new line (the app reconnected): it must detect again before anything is sent.</summary>
     public void Rebind(IDs2Line line)
     {
+        Interlocked.Increment(ref _editEpoch);
         _client = new OverlayClient(line);
         _line = line;
         Detection = null;
@@ -87,6 +102,7 @@ public sealed class LiveTuningSession(IDs2Line line)
             if (_knownFlash is { } known && (_knownSlot != detection.ActiveSlot
                 || known.Count != detection.Flash.Count || !known.Zip(detection.Flash).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second))))
             {
+                EndAutomaticEdits();
                 Array.Fill(_intent, MapIntent.None);
                 Array.Fill(_sent, null);
                 _limiterIntent = null;
@@ -137,10 +153,12 @@ public sealed class LiveTuningSession(IDs2Line line)
         }
         catch (TimeoutException)
         {
+            Interlocked.Increment(ref _editEpoch);
             // The link may be reconnecting: the next tick tries again.
         }
         catch (InvalidDataException)
         {
+            Interlocked.Increment(ref _editEpoch);
             // A frame that was not the overlay's reply (late, or garbled past its xor): the next tick asks again.
         }
         catch (Exception) when (IsStopped)
@@ -150,11 +168,17 @@ public sealed class LiveTuningSession(IDs2Line line)
     }
 
     /// <summary>Puts <paramref name="copy"/> live; on success the map's intent is Live.</summary>
-    public Task<SendResult> SendAsync(int table, byte[] copy)
+    public Task<SendResult> SendAsync(int table, byte[] copy) => SendAsync(table, copy, null, default);
+
+    internal Task<SendResult> SendAutomaticAsync(int table, byte[] copy, int epoch, CancellationToken pending) =>
+        SendAsync(table, copy, epoch, pending);
+
+    private Task<SendResult> SendAsync(int table, byte[] copy, int? epoch, CancellationToken pending)
     {
         var snapshot = (byte[])copy.Clone();
         return Run(() =>
         {
+            if (pending.IsCancellationRequested) throw new OperationCanceledException(pending);
             // A fresh status: the last one can be a second old, from before a key cycle or slot change.
             var status = _client.Status();
             if (SyncSlotIfChanged(status))
@@ -162,6 +186,19 @@ public sealed class LiveTuningSession(IDs2Line line)
                 Problem = $"The ECU switched to Slot {status.ActiveSlot}. Review the new slot's values before sending.";
                 Publish(_client.Status());
                 return new SendResult(OverlayReason.Session, null);
+            }
+            if (epoch is not null)
+            {
+                // Check under the same gate as the write, after any tick or reconnect queued ahead of it.
+                if (pending.IsCancellationRequested) throw new OperationCanceledException(pending);
+                if (epoch != EditEpoch || IsStopped || !status.Running || Last is not { Running: true } last
+                    || status.Session != last.Session || status.Revision != last.Revision)
+                {
+                    Problem = "The live session changed. Review the current map before enabling auto-send again.";
+                    Publish(status);
+                    return new SendResult(OverlayReason.Session, null);
+                }
+                _automatic.Add(table);
             }
             SendResult result;
             try
@@ -175,6 +212,7 @@ public sealed class LiveTuningSession(IDs2Line line)
             }
             if (result is { Refused: null, FreeFirst: null })
             {
+                if (epoch is null) _automatic.Remove(table);
                 _sent[table] = snapshot;
                 _intent[table] = MapIntent.Live;
             }
@@ -225,6 +263,7 @@ public sealed class LiveTuningSession(IDs2Line line)
         var refused = _client.Revert();
         if (refused is null)
         {
+            EndAutomaticEdits();
             Array.Fill(_intent, MapIntent.None);
             Array.Fill(_sent, null);
             _limiterIntent = null;
@@ -238,6 +277,7 @@ public sealed class LiveTuningSession(IDs2Line line)
         var refused = _client.Free(table);
         if (refused is null)
         {
+            _automatic.Remove(table);
             _intent[table] = MapIntent.None;
             _sent[table] = null;
         }
@@ -307,6 +347,7 @@ public sealed class LiveTuningSession(IDs2Line line)
     private void ApplySlotState((IReadOnlyList<byte[]> Flash, LimiterSettings? LimiterFlash, int ActiveSlot) state)
     {
         if (Detection is not { } detection) return;
+        EndAutomaticEdits();
         Detection = detection with { Flash = state.Flash, LimiterFlash = state.LimiterFlash, ActiveSlot = state.ActiveSlot };
         _knownFlash = state.Flash;
         _knownSlot = state.ActiveSlot;
@@ -362,6 +403,7 @@ public sealed class LiveTuningSession(IDs2Line line)
     /// </summary>
     private OverlayStatus Restore(OverlayStatus status)
     {
+        if (!status.Running || Last is { } last && last.Session != status.Session) EndAutomaticEdits();
         Reconcile(status);
         if (!status.Running)
         {
@@ -376,6 +418,19 @@ public sealed class LiveTuningSession(IDs2Line line)
             }
 
             var state = status.Tables[table].State;
+            // Auto-send never replays a snapshot after a key cycle, a stall or an interrupted write.
+            if (_automatic.Contains(table))
+            {
+                if (state is OverlayState.Free or OverlayState.Loaded)
+                {
+                    _intent[table] = MapIntent.None;
+                    _sent[table] = null;
+                    _automatic.Remove(table);
+                    Interlocked.Increment(ref _editEpoch);
+                }
+                else _intent[table] = state == OverlayState.On ? MapIntent.Live : MapIntent.SentOff;
+                continue;
+            }
             OverlayReason? refused = null;
             if (state is OverlayState.Free or OverlayState.Loaded)
             {
@@ -469,7 +524,7 @@ public sealed class LiveTuningSession(IDs2Line line)
         {
             return await Task.Run(work).ConfigureAwait(false);
         }
-        catch (Exception error) when (error is not TimeoutException and not InvalidOperationException and not InvalidDataException)
+        catch (Exception error) when (error is not TimeoutException and not InvalidOperationException and not InvalidDataException and not OperationCanceledException)
         {
             IsStopped = true;
             Problem = error.Message;

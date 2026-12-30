@@ -12,11 +12,12 @@ public sealed record OverlayHeader(int Version, int CodeStart, int CodeEnd, int 
 
     /// <summary>
     /// The name users know the firmware by: MS43 Tuner, the custom firmware and the emulator share release numbers from
-    /// 0.4 on (firmware 0.6.1 is overlay 11.3, firmware 0.6 is overlay 11.2, firmware 0.5 is overlay 11.1 with H4SW map
+    /// 0.4 on (firmware 0.6.5 is overlay 11.4, firmware 0.6.1 is overlay 11.3, firmware 0.6 is overlay 11.2, firmware 0.5 is overlay 11.1 with H4SW map
     /// switch, firmware 0.4 is overlay 11.1, firmware 0.3 is overlay 11). Older releases keep their own names.
     /// </summary>
     public string Name => (Version, Minor) switch
     {
+        (OverlayProtocol.VeVersion, 4) => "firmware 0.6.5",
         (OverlayProtocol.VeVersion, 3) => "firmware 0.6.1",
         (OverlayProtocol.VeVersion, 2) => "firmware 0.6",
         (OverlayProtocol.VeVersion, 1) => HasMapSwitch ? "firmware 0.5" : "firmware 0.4",

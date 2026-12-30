@@ -13,7 +13,7 @@ namespace MS43Logger.Android;
 /// The Live tuning tab for touch: one live map at a time as a grid, under one row of controls so the grid keeps the
 /// height. With no cell selected the row chooses the map, says what the ECU reads for it and holds the Live settings
 /// switch; once a cell is tapped the same place edits the selection, until the selection's chip is closed. Undo, Redo
-/// and Send (the screen's one primary button) stay at the row's end in both. Edits change the page only: nothing reaches the ECU without Send. The V10 overlay takes any
+/// and Send (the screen's one primary button) stay at the row's end in both. Auto-send is opt-in per map. The V10 overlay takes any
 /// value a cell can hold, however far from flashed, so one cell says how many steps it is from flashed. The session,
 /// the page and the undo history are the Fun tab's.
 /// </summary>
@@ -94,7 +94,11 @@ internal sealed class TuningPage
         // In both: Undo, Redo, Send.
         _undo = HistoryButton(c, Resource.Drawable.ic_undo, "Undo", () => { _maps.Undo(); Refresh(); });
         _redo = HistoryButton(c, Resource.Drawable.ic_redo, "Redo", () => { _maps.Redo(); Refresh(); });
-        _send = Ui.Button(c, "Send to the car", () => Run(() => _maps.SendAsync()), Ui.ButtonKind.Primary);
+        _send = Ui.Button(c, "Send to the car", () =>
+        {
+            if (_maps.AutoSend) { _maps.AutoSend = false; Refresh(); }
+            else Run(() => _maps.SendAsync());
+        }, Ui.ButtonKind.Primary);
         _history = Ui.Row(c);
         _history.AddView(_undo, Ui.Sized(c, 52, 52, 6));
         _history.AddView(_redo, Ui.Sized(c, 52, 52, 10));
@@ -183,6 +187,7 @@ internal sealed class TuningPage
     /// <summary>The tab or the app leaves the front: the position is no longer placed, and the ECU's watch stops.</summary>
     public void Hidden()
     {
+        _maps.AutoSend = false;
         if (!_shown) return;
         _shown = false;
         _ui.RemoveCallbacksAndMessages(null);
@@ -222,7 +227,7 @@ internal sealed class TuningPage
             _picker.Button.Enabled = !_busy && _maps.Entries.Count > 0;
 
             var on = ready && _maps.IsOn(entry!.Index);
-            _state.Text = ready ? _maps.StateText(entry!.Index) : string.Empty;
+            _state.Text = ready ? (_maps.AutoSend ? "Auto-send on · " : string.Empty) + _maps.StateText(entry!.Index) : string.Empty;
             _state.SetTextColor(on ? Ui.NowText : Ui.Ink2);
             _state.Visibility = ready ? ViewStates.Visible : ViewStates.Gone;
             _ab.Checked = on;
@@ -232,7 +237,7 @@ internal sealed class TuningPage
             _more.Enabled = !_busy;
             _send.Visibility = ready ? ViewStates.Visible : ViewStates.Gone;
             // Nothing differs from what the ECU reads: the button rests in its off look until a cell is changed.
-            _send.Enabled = !_busy && ready && _maps.HasUnsent(entry!.Index);
+            _send.Enabled = !_busy && ready && (_maps.AutoSend || _maps.HasUnsent(entry!.Index));
 
             _bar.Visibility = ready ? ViewStates.Visible : ViewStates.Gone;
             _stage.Visibility = ready ? ViewStates.Visible : ViewStates.Invisible;
@@ -302,7 +307,7 @@ internal sealed class TuningPage
         PlaceHistory(editing);
         // On a phone the note about other maps steps aside while cells are edited: the map needs its height.
         _unsentBanner.Visibility = _othersUnsent && (!editing || Ui.Wide(_activity)) ? ViewStates.Visible : ViewStates.Gone;
-        var sendText = editing ? "Send" : "Send to the car";
+        var sendText = _maps.AutoSend ? "Auto-send on" : editing ? "Send" : "Send to the car";
         if (_send.Text != sendText) _send.Text = sendText;
         _chip.Enabled = !_busy;
         foreach (var button in new[] { _down, _up, _set, _add, _scale }) button.Enabled = can;
@@ -484,6 +489,12 @@ internal sealed class TuningPage
         if (_maps.Selected is not { } entry) return;
         var selected = _grid.Selection is { } range && range.Rows * range.Cols > 1;
         var actions = new List<(string Label, Action Run)>();
+        if (_maps.CanAutoSend)
+            actions.Add((_maps.AutoSend ? "Turn off auto-send" : "Auto-send this map after a 400 ms pause", () =>
+            {
+                _maps.AutoSend = !_maps.AutoSend;
+                Refresh();
+            }));
         if (selected)
         {
             actions.Add(("Interpolate the selected cells", () => Edit(_maps.Interpolate)));

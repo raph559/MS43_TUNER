@@ -15,8 +15,8 @@ namespace MS43Logger.AvaloniaApp;
 /// The Live tuning tab: the verified overlay catalogue with its state in the ECU, the selected map's grid
 /// to edit, Send, the A/B switches and Revert all. The page edits a document of its own, made like a map window's: the
 /// Tune tab's bin with the supported maps as the ECU's flash holds them, so the grid's changed cells are the edits against what
-/// the ECU has, and each edit sum is taken against the ECU's bytes. Nothing reaches the ECU without Send, except the
-/// session putting back what had been sent after a key cycle or a stall. The session and the page outlive the line: when
+/// the ECU has, and each edit sum is taken against the ECU's bytes. Auto-send is opt-in per selected map. Manual sends
+/// retain their normal restore behavior across a key cycle or a stall. The session and the page outlive the line: when
 /// the app reconnects (a key cycle), the session is moved to the new line, detects again, and puts back what was sent.
 /// </summary>
 public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
@@ -31,6 +31,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     private IDs2Line? _line;
     private LiveTuningSession? _session;
     private ITimer? _ticker;
+    private LiveAutoSend? _autoSend;
+    private readonly Dictionary<int, byte[]> _kept = new();
     private bool _ticking;
     private CalibrationDocument? _page;
     private CalibrationDocument? _pageBin;
@@ -157,6 +159,36 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     public string AllocationText { get => _allocationText; private set => SetField(ref _allocationText, value); }
     public int MemoryUsed { get => _memoryUsed; private set => SetField(ref _memoryUsed, value); }
     public int MemoryCapacity { get => _memoryCapacity; private set => SetField(ref _memoryCapacity, value); }
+    public bool CanAutoSend => AutoSend || (CanSendSelected && _pageAdopted &&
+        Selected is { HasUnsent: false, Map: { ScalarGroup: null, Reserved: false } });
+
+    public bool AutoSend
+    {
+        get => _autoSend is not null;
+        set
+        {
+            if (value == AutoSend) return;
+            if (value)
+            {
+                if (!CanAutoSend || _session is null || Selected is not { } row) return;
+                _autoSend = new LiveAutoSend(_session, row.Map.Index, error =>
+                {
+                    if (error is not null) AutoSend = false;
+                    Problem = error;
+                    SyncPageIfSlotChanged();
+                    Refresh();
+                }, _time);
+            }
+            else
+            {
+                _autoSend?.Stop();
+                _autoSend = null;
+            }
+            OnPropertyChanged(nameof(AutoSend));
+            OnPropertyChanged(nameof(CanAutoSend));
+        }
+    }
+
     public bool CanSendSelected => !IsReadOnly && Selected is { CanLoad: true };
     public ObservableCollection<LimiterRpmRow> LimiterGears { get; }
     public string LimiterHysteresis { get => _limiterHysteresis; set => SetField(ref _limiterHysteresis, value); }
@@ -171,7 +203,9 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         {
             if (SetField(ref _selected, value))
             {
+                AutoSend = false;
                 RebuildEditor();
+                OnPropertyChanged(nameof(CanAutoSend));
                 OnPropertyChanged(nameof(CanSendSelected));
                 OnPropertyChanged(nameof(SelectedHeaderText));
                 RebuildRail();
@@ -385,6 +419,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     /// </summary>
     internal async Task AttachLine(IDs2Line? line)
     {
+        AutoSend = false;
         var attachment = ++_attachments;
         _ticker?.Dispose();
         _ticker = null;
@@ -557,6 +592,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     // True when the action ran and the ECU did not refuse it.
     private async Task<bool> Act(Func<LiveTuningSession, Task<OverlayReason?>> action, bool clearProblem = false)
     {
+        AutoSend = false;
         if (_session is not { } session || IsReadOnly)
         {
             Refresh();
@@ -594,6 +630,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     private void BuildPage(OverlayDetection detection)
     {
+        AutoSend = false;
+        _kept.Clear();
         if (_page is not null)
         {
             _page.Changed -= OnPageChanged;
@@ -650,6 +688,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
 
         KeptForOtherFlash = other.Count > 0 ? $"Edits made against other flashed maps are kept, not applied: {string.Join(", ", other)}." : null;
+        foreach (var map in MapDefinitions.Where(map => !map.Reserved)) _kept[map.Index] = PageCopy(map);
         _page.Changed += OnPageChanged;
         PageRebuilt?.Invoke(this, EventArgs.Empty);
         _limiterAdopted = false;
@@ -687,18 +726,37 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        try
+        var changes = new List<(OverlayMap Map, byte[] Copy)>();
+        foreach (var map in MapDefinitions)
         {
-            foreach (var map in MapDefinitions)
-            {
-                var copy = PageCopy(map);
-                _store.Save(OverlayMapSwitch.KeepKey(map, flash[map.Index], _session?.MapSwitch, _pageSlot),
-                    copy.AsSpan().SequenceEqual(flash[map.Index]) ? new Dictionary<string, byte[]>() : new Dictionary<string, byte[]> { [map.Key] = copy });
-            }
+            if (map.Reserved) continue;
+            var copy = PageCopy(map);
+            if (!_kept.TryGetValue(map.Index, out var saved) || !copy.AsSpan().SequenceEqual(saved))
+                changes.Add((map, copy));
         }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+
+        if (changes.Count > 0)
         {
-            Problem = $"The edits could not be kept: {error.Message}";
+            try
+            {
+                _store.SaveMany(changes.Select(change =>
+                {
+                    var (map, copy) = change;
+                    var key = OverlayMapSwitch.KeepKey(map, flash[map.Index], _session?.MapSwitch, _pageSlot);
+                    IReadOnlyDictionary<string, byte[]> edits = copy.AsSpan().SequenceEqual(flash[map.Index])
+                        ? new Dictionary<string, byte[]>() : new Dictionary<string, byte[]> { [map.Key] = copy };
+                    return (key, edits);
+                }));
+                foreach (var (map, copy) in changes) _kept[map.Index] = copy;
+                if (_pageAdopted && changes.Count == 1 && changes[0].Map.Index == Selected?.Map.Index)
+                    _autoSend?.Edit(changes[0].Copy);
+                else AutoSend = false;
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                AutoSend = false;
+                Problem = $"The edits could not be kept: {error.Message}";
+            }
         }
 
         Refresh();
@@ -762,6 +820,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
                     ? ". Mode change waits for the limiter to release." : string.Empty);
         }
         UpdateFilteredMaps();
+        if (AutoSend && (!CanSendSelected || _autoSend is not { IsCurrent: true })) AutoSend = false;
+        OnPropertyChanged(nameof(CanAutoSend));
         OnPropertyChanged(nameof(CanSendSelected));
         OnPropertyChanged(nameof(HasVerifiedCatalogue));
         OnPropertyChanged(nameof(MapSwitch));
@@ -1103,6 +1163,8 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     private void StopSession()
     {
+        AutoSend = false;
+        _kept.Clear();
         ClearScalarEditors();
         _ticker?.Dispose();
         _ticker = null;

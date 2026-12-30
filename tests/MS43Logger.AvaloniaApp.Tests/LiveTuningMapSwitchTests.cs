@@ -276,4 +276,45 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         expected[0x7635C + 3] -= 4;
         Assert.Equal(expected, tune.Document!.Image.ToArray());
     }
+
+    [AvaloniaFact]
+    public async Task Firmware065_AutoSendAppliesOnlyTheSelectedSlotAndDisarmsOnDisconnect()
+    {
+        var bytes = MakeSwitchBin();
+        bytes[0x4B548] = 11;
+        bytes[0x4B549] = 4;
+        var tune = new TuneViewModel(AppSettings.Load(_folder));
+        await tune.OpenAsync(WriteBin(_folder, "fw065.bin", bytes), BundledXdf);
+        var ecu = FakeOverlayEcu.MapSwitchFw065((byte[])bytes.Clone(), initialSlot: 2);
+        var store = new LiveEditStore(Path.Combine(_folder, "live-edits.json"));
+        using var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, store);
+        await page.AttachLine(ecu);
+        var row = page.Maps[202];
+        page.Selected = row;
+        Assert.False(page.AutoSend);
+        Assert.Contains("ip_bc_fixed_pwm__n", page.SelectedHeaderText);
+        var address = OverlayMapSwitch.TableAddress(202, 2)!.Value;
+        page.AutoSend = true;
+        Assert.True(page.AutoSend, page.ReadOnlyReason);
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 2)), page.Editor.Message);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 1)), page.Editor.Message);
+        Assert.Equal(OverlayState.Free, row.State);
+        for (var i = 0; i < 80 && row.HasUnsent; i++) await Task.Delay(25);
+        Assert.Equal(OverlayState.On, row.State);
+        Assert.False(row.HasUnsent);
+        Assert.Single(store.KeysHolding(row.Map.Key));
+        Assert.Null(await page.CopyToTuneAsync([row]));
+        var expected = (byte[])bytes.Clone();
+        expected[address] += 3;
+        Assert.Equal(expected, tune.Document!.Image.ToArray());
+
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 2)));
+        await page.AttachLine(null);
+        Assert.False(page.AutoSend);
+        await page.AttachLine(ecu);
+        await Task.Delay(LiveAutoSend.QuietPeriod + TimeSpan.FromMilliseconds(50));
+        Assert.True(page.Maps[202].HasUnsent);
+        Assert.False(page.CanAutoSend);
+    }
 }

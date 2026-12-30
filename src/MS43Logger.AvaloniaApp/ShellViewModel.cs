@@ -179,6 +179,7 @@ public sealed class ShellViewModel : ViewModelBase
                 OnPropertyChanged(nameof(ConnectIsPrimary));
                 OnPropertyChanged(nameof(SaveIsPrimary));
                 Tune.LiveCursor.IsVisible = IsTune;
+                if (!IsLiveTuning) LiveTuning.AutoSend = false;
                 LiveTuning.LiveCursor.IsVisible = IsLiveTuning;
                 Compare.IsVisible = IsCompare;
                 Performance.IsVisible = IsPerformance;

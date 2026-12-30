@@ -97,13 +97,18 @@ public static class OverlayCatalogue
         new OverlayMap(201, "ip_cam_sp_e85_ex_fl__n", "VANOS", 0x76080, 16, false),
     ]).ToArray());
 
-    /// <summary>The catalogue of a V11 overlay by its minor: firmware 0.3, 0.4/0.5, 0.6 and 0.6.1; null for any other.</summary>
+    /// <summary>Firmware 0.6.5 adds the switched 12-point curve used by fixed-duty boost control.</summary>
+    public static IReadOnlyList<OverlayMap> MapsFw065 { get; } = Array.AsReadOnly(MapsFw061
+        .Append(Word(202, "ip_bc_fixed_pwm__n", "Boost control", 0x7D994, 24)).ToArray());
+
+    /// <summary>Only use the catalogue matching the detected V11 minor.</summary>
     private static IReadOnlyList<OverlayMap>? ForV11(int minor) => minor switch
     {
         0 => MapsV11,
         1 => MapsFw04,
         2 => MapsFw06,
         3 => MapsFw061,
+        4 => MapsFw065,
         _ => null,
     };
 

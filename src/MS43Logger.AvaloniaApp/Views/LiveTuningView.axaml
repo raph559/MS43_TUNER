@@ -191,6 +191,9 @@
                               IsEnabled="{Binding !IsReadOnly}" Click="AB_Click" AutomationProperties.Name="Flashed or edited settings" />
                 <Button Name="LiveTuningSend" Classes="primary" Content="Send" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         IsEnabled="{Binding CanSendSelected}" Click="Send_Click" ToolTip.Tip="Load the selection if needed, send its changes, and switch it on" />
+                <ToggleSwitch Name="LiveTuningAutoSend" IsChecked="{Binding AutoSend, Mode=TwoWay}" IsEnabled="{Binding CanAutoSend}"
+                              OnContent="Auto-send on" OffContent="Auto-send off" AutomationProperties.Name="Auto-send selected map"
+                              ToolTip.Tip="Send unsent edits manually first. Auto-send applies further edits to this map after a 400 ms pause. Changing maps turns it off." />
                 <Button Name="LiveTuningSendAll" Content="Send all changed" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                         IsEnabled="{Binding !IsReadOnly}" Click="SendAll_Click" />
                 <Button Name="LiveTuningRevert" Content="Revert all" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="Revert_Click"

@@ -280,4 +280,43 @@ public sealed class MapSwitchMobileTests : IDisposable
 
         private static byte[] Frame(byte[] payload) => OverlayContract.Frame(payload);
     }
+
+    [Fact]
+    public async Task Firmware065_AutoSendOnlyFollowsNewEditsOnTheSelectedBoostMap()
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(MapSwitchMode.Live, distinctBanks: true);
+        var ecu = FakeOverlayEcu.MapSwitchFw065(image, initialSlot: 2);
+        var fun = new FunController(Xdf.Value);
+        var maps = new LiveMapsController(fun);
+        await fun.AttachAsync(ecu);
+        await maps.SelectAsync(202);
+        Assert.Equal(202, maps.Selected!.Index);
+        Assert.Equal("Slot 2", maps.SlotScopeText(202));
+        var cell = new CellRange(0, 0, 0, 0);
+        Assert.False(maps.AutoSend);
+        Assert.True(maps.Step(cell, 1));
+        maps.AutoSend = true;
+        Assert.False(maps.AutoSend); // a previous edit needs manual review
+        Assert.True(maps.Undo());
+        maps.AutoSend = true;
+        Assert.True(maps.AutoSend);
+        var before = maps.Values!.Raw[0, 0];
+        Assert.True(maps.Step(cell, 1));
+        Assert.True(maps.Step(cell, 2));
+        Assert.False(maps.IsOn(202));
+        for (var i = 0; i < 80 && !maps.IsOn(202); i++) await Task.Delay(25);
+        Assert.True(maps.IsOn(202), maps.Problem);
+        Assert.Equal(before + 3, BitConverter.ToUInt16(ecu.Copies, fun.Status!.Tables[202].Offset));
+        Assert.False(maps.HasUnsent(202));
+        Assert.True(maps.Step(cell, 1));
+        await maps.SelectAsync(198);
+        Assert.False(maps.AutoSend);
+        await Task.Delay(LiveAutoSend.QuietPeriod + TimeSpan.FromMilliseconds(50));
+        Assert.True(maps.HasUnsent(202));
+        Assert.False(maps.IsOn(198));
+        maps.AutoSend = true;
+        Assert.True(maps.AutoSend);
+        await fun.AttachAsync(null);
+        Assert.False(maps.AutoSend);
+    }
 }

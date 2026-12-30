@@ -12,6 +12,7 @@ public partial class LiveTuningView : UserControl
     public LiveTuningView()
     {
         InitializeComponent();
+        DetachedFromVisualTree += (_, _) => { if (Page is { } page) page.AutoSend = false; };
     }
 
     private LiveTuningViewModel? Page => DataContext as LiveTuningViewModel;

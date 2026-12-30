@@ -48,6 +48,9 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public static FakeOverlayEcu MapSwitchFw061(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1) =>
         WithMapSwitch(image, mode, initialSlot, OverlayCatalogue.MapsFw061, 3, OverlayLayout.V113);
 
+    public static FakeOverlayEcu MapSwitchFw065(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1) =>
+        WithMapSwitch(image, mode, initialSlot, OverlayCatalogue.MapsFw065, 4, OverlayLayout.V114);
+
     private static FakeOverlayEcu WithMapSwitch(byte[] image, MapSwitchMode mode, int initialSlot, IReadOnlyList<OverlayMap> maps, int minor,
         OverlayLayout layout)
     {
@@ -80,7 +83,7 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         // Copy Slot 1 tables and scalar banks into Slots 2 and 3, optionally tagging each slot distinctly.
         foreach (var index in OverlayMapSwitch.SwitchedTableIndices)
         {
-            var map = OverlayCatalogue.MapsFw06[index];
+            var map = OverlayCatalogue.MapsFw065[index];
             var slot1 = image.AsSpan(map.Address & 0x7FFFF, map.Bytes);
             var slot2Addr = OverlayMapSwitch.TableAddress(index, 2)!.Value;
             var slot3Addr = OverlayMapSwitch.TableAddress(index, 3)!.Value;

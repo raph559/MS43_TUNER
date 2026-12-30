@@ -2264,7 +2264,7 @@
     <flags>0x00000002</flags>
     <parentcmdidhash>0xDAA83ACD</parentcmdidhash>
     <units>LTFT Additive Bank 1 (ms)</units>
-    <packetoffset>0x22</packetoffset>
+    <packetoffset>0x24</packetoffset>
     <sizeinbits>16</sizeinbits>
     <range low="-131.000000" high="131.000000" />
     <alarms low="-131.000000" high="131.000000" />
@@ -2279,7 +2279,7 @@
     <flags>0x00000002</flags>
     <parentcmdidhash>0xDAA83ACD</parentcmdidhash>
     <units>LTFT Additive Bank 2 (ms)</units>
-    <packetoffset>0x24</packetoffset>
+    <packetoffset>0x22</packetoffset>
     <sizeinbits>16</sizeinbits>
     <range low="-131.000000" high="131.000000" />
     <alarms low="-131.000000" high="131.000000" />
