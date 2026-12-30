@@ -134,6 +134,12 @@ internal sealed class SettingsPage
 
         Section("About");
         Info("Version").Text = app.Version;
+        _column.AddView(Ui.Button(c, "View licenses…", () => Sheet.Show(activity, "Licenses",
+        [
+            new("MS43 Tuner", () => ShowLicense("MS43 Tuner", "LICENSE")),
+            new("Third-party notices", () => ShowLicense("Third-party notices", "NOTICE.md")),
+            new("MS43X001 definitions", () => ShowLicense("GNU GPL v3", "LICENSES/GPL-3.0-only.txt"), "GPL v3")
+        ])), Ui.Wrap(c, 0, 8));
         _column.AddView(Ui.Button(c, "Support MS43 Tuner on Ko-fi", () =>
         {
             const string page = "https://ko-fi.com/raph559";
@@ -156,6 +162,13 @@ internal sealed class SettingsPage
     }
 
     public View View { get; }
+
+    private void ShowLicense(string title, string file)
+    {
+        using var reader = new StreamReader(_activity.Assets!.Open(file));
+        new AlertDialog.Builder(_activity).SetTitle(title)!.SetMessage(reader.ReadToEnd())!
+            .SetPositiveButton("Close", (IDialogInterfaceOnClickListener?)null)!.Show();
+    }
 
     private string? _timesShown;
 

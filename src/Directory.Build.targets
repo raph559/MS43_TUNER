@@ -1,0 +1,14 @@
+<Project>
+  <!-- Keep notices and editable GPL definitions accessible outside single-file executables. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'MS43Logger.AvaloniaApp' or '$(MSBuildProjectName)' == 'MS43Logger.Cli'">
+    <None Include="..\..\LICENSE;..\..\NOTICE.md;..\..\definitions\Siemens_MS43_MS43X001_Logging.adx"
+          Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf"
+          Condition="Exists('..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf')"
+          Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\LICENSES\GPL-3.0-only.txt" Link="LICENSES\GPL-3.0-only.txt"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="MS43.LICENSE" />
+    <AssemblyMetadata Include="License" Value="MS43 Source Available License 1.0" />
+  </ItemGroup>
+</Project>
