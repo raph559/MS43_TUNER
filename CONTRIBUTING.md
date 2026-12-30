@@ -181,10 +181,12 @@ chat requests and private planning links out of the message. A small, focused ch
 
 ## License of contributions
 
-MS43 Tuner's own code and documentation are licensed under the GNU General Public License v3.0 only (`GPL-3.0-only`, see [LICENSE](LICENSE)). By opening a pull request you agree that your contribution is licensed under the same terms.
+You keep the copyright in your work. By submitting a new contribution to MS43 Tuner under these terms,
+you license it under the [MS43 Source Available License 1.0](LICENSE). You also authorize raph559 to
+grant the written exceptions described in section 5 for your contribution as part of MS43 Tuner.
 
-The exception is the four ADX logging definitions in `definitions/`: they are by the MS4x Dev Team, bundled with credit, have no stated license and are not covered by the GPL (see [NOTICE.md](NOTICE.md)). The MS43X001 XDF is not in the repository for the same reason.
-
-Only submit work you have the right to license under the GPL: do not paste code or definition data from sources whose license does not allow it, including the MS4X ADX and XDF files.
+Submit only work you have the right to license this way. Keep separately licensed material distinct and
+document its origin and terms in [NOTICE.md](NOTICE.md). The MS4X definitions and live-tuning firmware
+keep their own terms. Do not copy their contents into the app's code.
 
 Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
