@@ -37,7 +37,9 @@ dotnet publish (Join-Path $repoRoot "src\MS43Logger.Cli\MS43Logger.Cli.csproj") 
 
 foreach ($dir in $desktopOut, $cliOut) {
     Remove-Item (Join-Path $dir "*.pdb") -Force -ErrorAction SilentlyContinue
-    Copy-Item -LiteralPath $xdf -Destination $dir -Force
+    foreach ($file in 'LICENSE', 'NOTICE.md', 'LICENSES\GPL-3.0-only.txt', 'Siemens_MS43_MS43X001_Logging.adx', (Split-Path -Leaf $xdf)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw "Missing $file in $dir" }
+    }
 }
 
 Write-Host ""
