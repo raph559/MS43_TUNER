@@ -32,4 +32,15 @@
     <ProjectReference Include="..\MS43Logger.Mobile\MS43Logger.Mobile.csproj" />
   </ItemGroup>
 
+  <!-- Make the notices and the original MS4X data readable without unpacking assemblies. -->
+  <ItemGroup>
+    <AndroidAsset Include="..\..\LICENSE" Link="Assets\LICENSE" />
+    <AndroidAsset Include="..\..\NOTICE.md" Link="Assets\NOTICE.md" />
+    <AndroidAsset Include="..\..\LICENSES\GPL-3.0-only.txt" Link="Assets\LICENSES\GPL-3.0-only.txt" />
+    <AndroidAsset Include="..\..\definitions\Siemens_MS43_MS43X001_Logging.adx" Link="Assets\definitions\%(Filename)%(Extension)" />
+    <AndroidAsset Include="..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf"
+                  Condition="Exists('..\..\definitions\Siemens_MS43_MS43X001_512K_v1.0.0.xdf')"
+                  Link="Assets\definitions\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

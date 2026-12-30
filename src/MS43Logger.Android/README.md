@@ -27,6 +27,8 @@ Expected XDF SHA-256 is `d4311e9dff6258887370880db8ffebc517fb0f24614d32cd940ab35
   it before sending another. RAM edits expire when the ECU powers down.
 - **Performance** saves runs and **Faults** shows diagnostic codes.
 - **Settings** includes the cable state, file locations, optional overlay and Ko-fi link.
+  Under **About**, choose **View licenses…** to read the app license, third-party notices
+  and GPL terms for the MS43X001 definitions offline.
 
 Calibration writing and full-image recovery are experimental operations, separate from sending a
 live edit. An interrupted or incompatible write can leave the ECU unable to start. Keep a verified

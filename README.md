@@ -11,7 +11,7 @@ on stock MS430069-family software or on MS43X001, the community firmware from th
 Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin from [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM).
 
 [![CI](https://github.com/raph559/MS43_TUNER/actions/workflows/ci.yml/badge.svg)](https://github.com/raph559/MS43_TUNER/actions/workflows/ci.yml)
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+[![MS43 Source Available License](https://img.shields.io/badge/license-MS43%20Source%20Available-blue.svg)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D6.svg)](#what-you-need)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on%20Ko--fi-343B45?logo=kofi&logoColor=FF5E5B)](https://ko-fi.com/raph559)
@@ -294,7 +294,7 @@ The logging definitions in [`definitions/`](definitions) are by the MS4x Dev Tea
 | `Siemens_MS43_Extended_Log_v2.9_M54B30.adx` | `b30` |
 | `Siemens_MS43_MS43X001_Logging.adx` | `ms43x` |
 
-The MS43X001 logging definition is GPL-3.0, as MS4X publishes it in [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware). The three Extended Log files have no stated license and are not covered by this project's license; permission from MS4X is being requested, and they will be removed if MS4X asks. [NOTICE.md](NOTICE.md) has the details and the third-party packages the app uses.
+The MS43X001 logging definition is GPL-3.0, as MS4X publishes it in [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware). The three Extended Log files have no stated license. Check your redistribution rights with MS4X before sharing builds that include them. [NOTICE.md](NOTICE.md) lists the separate terms for the definitions and dependencies.
 
 The MS43X001 map definition (the `Siemens_MS43_MS43X001_512K` XDF by the MS4x Dev Team: 1479 tables, 2293 constants, `BASEOFFSET` 0x70000) is not in this repository. Get it from the [MS4X project](https://github.com/ms4x-net/MS43X-Custom-Firmware) and open it in the app. Tune and Compare read TunerPro XDF files and are tested with this one. The live cursor's rules ([`definitions/ms43x001_map_use.json`](definitions/ms43x001_map_use.json) and [`definitions/ms43x001_live_inputs.json`](definitions/ms43x001_live_inputs.json)) are written for MS43X001 only; the firmware notes behind them are in [`docs/firmware/map-use`](docs/firmware/map-use).
 
@@ -337,13 +337,19 @@ If MS43 Tuner helped you track down a problem in a log or dial in a map on your 
 you can [buy me a coffee on Ko-fi](https://ko-fi.com/raph559). ☕
 
 I work on these tools in my spare time. Your support helps cover spare ECUs, cables and other test equipment.
-All three MS43 projects are free and open source.
 
 ## License
 
-MS43 Tuner's own code and documentation are licensed under the GNU General Public License v3.0 only (GPL-3.0-only). See [LICENSE](LICENSE).
+MS43 Tuner is free to use at home and in a workshop under the [MS43 Source Available License 1.0](LICENSE).
+You can charge for diagnostics, tuning, support and your own calibrations. You need prior written permission
+to sell the software, include it in a paid bundle or charge for access, including subscriptions.
 
-The live-tuning overlay ([MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM)) is GPL-3.0 as a modification of MS43X001. The ADX logging definitions in [`definitions/`](definitions) are by the MS4x Dev Team and bundled with credit: the MS43X001 one is GPL-3.0; the three Extended Log ones have no stated license, are not covered by the GPL, and will be removed if MS4X asks. The MS43X001 XDF and bins are not in the repository. See [NOTICE.md](NOTICE.md).
+You can keep private changes or share a fork for free. When sharing changes, mark the fork as unofficial,
+keep the credits and notices, and give recipients the matching source under the same license.
+
+Earlier GPL grants remain valid, including [v0.6.5-rc.1](https://github.com/raph559/MS43_TUNER/blob/v0.6.5-rc.1/LICENSE).
+The [firmware overlay](https://github.com/raph559/MS43X001_CUSTOM) and the MS43X001 ADX retain their
+GPL terms. See [NOTICE.md](NOTICE.md) for all third-party exclusions.
 
 ## Disclaimer
 
