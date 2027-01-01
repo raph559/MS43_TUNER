@@ -114,16 +114,19 @@
                 </DockPanel>
                 <WrapPanel ItemSpacing="24" LineSpacing="4">
                     <controls:NumberText Value="{Binding Editor.ChangedText}" IsVisible="{Binding Editor.ChangedText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="{Binding LiveCursor.Readout}" IsVisible="{Binding LiveCursor.Readout, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{Binding LiveCursor.Readout}" TextWrapping="Wrap" IsVisible="{Binding LiveCursor.Readout, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </WrapPanel>
                 <views:KnockKey Name="KnockKey" DataContext="{Binding LiveCursor}" />
             </StackPanel>
 
-            <ScrollViewer Margin="0,16,0,0" HorizontalScrollBarVisibility="Auto">
-                <StackPanel>
+            <!-- Only a map's grid scrolls sideways; settings and their notes wrap to the pane. -->
+            <Panel Margin="0,16,0,0">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" IsVisible="{Binding HasTableEditor}">
                 <controls:MapGrid Name="LiveTuningGrid" Editor="{Binding Editor}" VerticalAlignment="Top" HorizontalAlignment="Left"
-                                  IsVisible="{Binding HasTableEditor}" IsEnabled="{Binding !IsReadOnly}" />
-                <StackPanel Name="LiveScalarPanel" IsVisible="{Binding HasScalarEditor}" IsEnabled="{Binding !IsReadOnly}" Spacing="12">
+                                  IsEnabled="{Binding !IsReadOnly}" />
+            </ScrollViewer>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasScalarEditor}">
+                <StackPanel Name="LiveScalarPanel" IsEnabled="{Binding !IsReadOnly}" Spacing="12" Margin="0,0,12,0">
                     <TextBlock Classes="body" Text="{Binding ScalarNote}" TextWrapping="Wrap"
                                IsVisible="{Binding ScalarNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -161,8 +164,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                </StackPanel>
             </ScrollViewer>
+            </Panel>
         </DockPanel>
 
         <!-- Right: the A/B switch, Send, Revert all (always there), and the link to the ECU's overlay. -->
