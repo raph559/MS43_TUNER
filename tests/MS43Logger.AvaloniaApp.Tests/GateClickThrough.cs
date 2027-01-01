@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using MS43Logger.AvaloniaApp.Controls;
 using MS43Logger.AvaloniaApp.Views;
 using MS43Logger.Core;
+using MS43Logger.Core.LiveTuning;
 using MS43Logger.Core.Performance;
 using MS43Logger.Core.Tests;
 using MS43Logger.Core.Tuning;
@@ -32,7 +33,7 @@ internal static class GateClickThrough
     public static readonly (string Screen, Func<bool, Task<GateClicks?>> Run)[] Screens =
     [
         ("shell", ShellAsync), ("live", LiveAsync), ("tune", TuneAsync), ("compare", CompareAsync), ("settings", SettingsAsync),
-        ("dialogs", DialogsAsync), ("performance", PerformanceAsync),
+        ("dialogs", DialogsAsync), ("performance", PerformanceAsync), ("live-tuning", LiveTuningAsync), ("fun", FunAsync),
     ];
 
     private static readonly string? Release = TuneRailTests.Local("MS43X001_release_E46_M54B25.bin");
@@ -353,6 +354,176 @@ internal static class GateClickThrough
         Dispatcher.UIThread.RunJobs();
         c.PressLast(c.Named<Button>("ErrorActionButton"), window, "Open bin… (wrong size) " + Picker, () => shell.Tune.Document is null, NotShell);
         window.Close();
+        return c;
+    }
+
+    /// <summary>What a press starts on the line ends a little later: the screen's jobs run until the effect shows.</summary>
+    private static bool Until(Func<bool> holds)
+    {
+        for (var i = 0; i < 400 && !holds(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+
+        return holds();
+    }
+
+    private static ToggleButton SlotButton(GateClicks c, string picker, int slot) =>
+        c.Named<SlotPicker>(picker).GetVisualDescendants().OfType<ToggleButton>().ElementAt(slot - 1);
+
+    // A made-up three-slot bin of firmware 0.7, open in Tune, on the tab asked for.
+    private static async Task<(GateClicks Clicks, byte[] Bytes)> ThreeSlotsAsync(bool night, string tab)
+    {
+        var bytes = CompareSlotsTests.Bin();
+        var path = Path.Combine(TestShell.NewFolder(), "three-slots.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        var (window, shell) = Open(night, () => ["COM1"]);
+        await shell.Tune.OpenAsync(path, CompareSlotsTests.BundledXdf());
+        shell.SelectedTab = tab;
+        Dispatcher.UIThread.RunJobs();
+        return (new GateClicks(window, shell), bytes);
+    }
+
+    // Live tuning on a simulated ECU of firmware 0.7: a map edited, sent, compared and copied, the slot, the limiter.
+    private static async Task<GateClicks?> LiveTuningAsync(bool night)
+    {
+        var (c, bytes) = await ThreeSlotsAsync(night, ShellViewModel.LiveTuningTab);
+        var (shell, page) = (c.Shell, c.Shell.LiveTuning);
+        var ecu = FakeOverlayEcu.MapSwitchFw07((byte[])bytes.Clone());
+        await page.AttachLine(ecu);
+        Assert.True(Until(() => page.HasVerifiedCatalogue && page.CanSelectSlot));
+        foreach (var slot in new[] { 3, 1, 2 })
+        {
+            c.Press(SlotButton(c, "LiveSlotButtons", slot), "asks the ECU to run that slot", () => Until(() => ecu.ActiveSlot == slot && page.ActiveSlot == slot && page.CanSelectSlot));
+        }
+
+        page.Selected = page.Maps[0];
+        Dispatcher.UIThread.RunJobs();
+        var editor = page.Editor!;
+        double First() => page.Editor!.Values.Physical[0, 0];
+        Button Tool(string text) => GateClicks.Pressable(c.Window).OfType<Button>().First(button => button.Content as string == text && button.FindAncestorOfType<Controls.MapGrid>() is null);
+        editor.Selection = new CellRange(0, 0, 1, 1);
+        var flashed = First();
+        c.Press(Tool("Set"), "sets the selected cells to the value", () => Math.Abs(First() - 12) < 0.4, () => page.ToolValue = "12");
+        c.Press(Tool("Add"), "adds the value to the selected cells", () => Math.Abs(First() - 15) < 0.4, () => page.ToolValue = "3");
+        c.Press(Tool("Scale %"), "changes the selected cells by that many percent", () => First() > 15.4, () => page.ToolValue = "10");
+        c.Press(Tool("Undo"), "takes back the last change", () => Math.Abs(First() - 15) < 0.4);
+        c.Press(Tool("Redo"), "puts it back", () => First() > 15.4);
+
+        c.Press("LiveTuningSend", "sends the map and switches it on", () => Until(() => ecu.Entries[0].State == OverlayState.On && page.Maps[0].IsOn));
+        c.Press("LiveTuningAB", "puts the flashed values back in use", () => Until(() => !page.Maps[0].IsOn));
+        c.Press("LiveTuningAB", "and the edited ones again", () => Until(() => page.Maps[0].IsOn));
+        c.Press("LiveTuningCopy", "writes what the ECU confirmed into the slot of the open bin", () => Until(() => !shell.Tune.Document!.Image.Bytes.SequenceEqual(bytes)));
+        Assert.True(Until(() => page.CanAutoSend), page.Problem);
+        c.Press("LiveTuningAutoSend", "sends each edit after a pause", () => page.AutoSend);
+        c.Press("LiveTuningAutoSend", "stops doing so", () => !page.AutoSend);
+        editor.Selection = new CellRange(0, 0, 0, 0);
+        c.Press("LiveTuningSendAll", "sends every map with changes", () => Until(() => !page.Maps[0].HasUnsent), () => { page.ToolValue = "9"; page.ApplyTool(EditKind.Set); });
+        c.Press("LiveTuningRevert", "puts every map back to flashed", () => Until(() => ecu.Entries.All(entry => entry.State == OverlayState.Free)));
+        Assert.NotEqual(flashed, First());
+        c.Press("LiveTuningSend", "sends the map again", () => Until(() => page.Maps[0].IsOn));
+        Assert.True(Until(() => page.Maps[0].CanSwitch));
+        page.MapSearch = "ip_iga_ron98_pl";
+        Dispatcher.UIThread.RunJobs();
+        static bool IsRowSwitch(Control control) => AutomationProperties.GetName(control) == "Use the edited map";
+        c.Press(c.Window.GetVisualDescendants().OfType<ToggleSwitch>().First(toggle => IsRowSwitch(toggle) && toggle.IsEffectivelyVisible),
+            "puts this map alone back to the flashed values (every row has the same switch)", () => Until(() => !page.Maps[0].IsOn));
+        c.CoverRows(IsRowSwitch);
+        page.MapSearch = string.Empty;
+        c.Press("LiveTuningFree", "takes the map out of the ECU's RAM", () => Until(() => ecu.Entries[0].State == OverlayState.Free));
+
+        var loaded = c.Window.GetVisualDescendants().OfType<CheckBox>().Single(box => box.Content as string == "Loaded only");
+        c.Press(loaded, "lists the maps in the ECU only", () => page.LoadedOnly);
+        c.Press(loaded, "lists every map again", () => !page.LoadedOnly);
+        c.Named<Expander>("LiveLimiterPanel").IsExpanded = true;
+        Dispatcher.UIThread.RunJobs();
+        c.Note(c.Named<Expander>("LiveLimiterPanel"), "opens the hardcut");
+        c.Press("LiveLimiterEnabled", "has the live limits used once they are sent", () => page.LimiterEnabled);
+        c.Press("LiveLimiterSend", "sends the limits to the ECU", () => Until(() => ecu.Limiter is { Enabled: true }));
+        c.Press("LiveLimiterCopy", "writes the limits the ECU confirmed into the open bin", () => shell.Tune.UndoTip.Length > 0);
+        c.Audit(c.Window, NotShell);
+
+        // A settings group: the same rows as on Fun, on this page.
+        page.Selected = page.Maps[OverlaySettings.Pops];
+        Dispatcher.UIThread.RunJobs();
+        c.CoverRows(control => control is Button { Content: "Set" } && control.DataContext is LiveScalarRow);
+        c.Note("Set (a settings group's rows): stores the typed value, as pressed on the Fun tab");
+        var undo = Tool("Undo");
+        page.ScalarFields.First(field => field.Editor.IsValue).Editor.Input = "1.5";
+        Assert.True(page.ScalarFields.First(field => field.Editor.IsValue).Editor.Apply());
+        c.Press(undo, "takes the setting back", () => page.ScalarFields.Count > 0);
+        c.Press(Tool("Redo"), "puts it back", () => page.ScalarFields.Count > 0);
+        c.Audit(c.Window, NotShell);
+        page.Dispose();
+        shell.Fun.Dispose();
+        return c;
+    }
+
+    // Fun: the bin's slots and both gearboxes without a car, then the same page on a simulated ECU of firmware 0.7.
+    private static async Task<GateClicks?> FunAsync(bool night)
+    {
+        var (c, bytes) = await ThreeSlotsAsync(night, ShellViewModel.FunTab);
+        var (shell, fun) = (c.Shell, c.Shell.Fun);
+        void Show(string key) { fun.Selected = fun.Features.Single(feature => feature.Key == key); Dispatcher.UIThread.RunJobs(); }
+        bool Edited() => !shell.Tune.Document!.Image.Bytes.SequenceEqual(bytes);
+        c.CoverRows(control => AutomationProperties.GetName(control)?.StartsWith("Set ", StringComparison.Ordinal) == true);
+
+        foreach (var slot in new[] { 3, 1, 2 })
+        {
+            c.Press(SlotButton(c, "FunSlotPicker", slot), "shows and edits that slot of the open bin", () => fun.Slot == slot);
+        }
+
+        Show(FunFeatures.Pops);
+        var duration = fun.ScalarRows.Single(row => row.Label == "Duration").Editor;
+        c.Press(GateClicks.Pressable(c.Window).Single(control => AutomationProperties.GetName(control) == "Set Duration"),
+            "stores the typed value (every setting's row has the same button)", Edited, () => duration.Input = "3.3");
+        c.Press("FunUndo", "takes the change back", () => !Edited());
+        c.Press("FunRedo", "puts it back", Edited);
+        fun.Undo();
+        Show(FunFeatures.Blip);
+        var ratios = c.Named<ComboBox>("FunRatioSet");
+        ratios.SelectedItem = fun.RatioSets[0];
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Edited());
+        c.Note(ratios, "chosen from the list, fills the four ratios in one step");
+        fun.Undo();
+        Show(FunFeatures.Hardcut);
+        var manual = fun.OfflineGears[0].Rpm;
+        c.Press("FunAutomatic", "shows the limits of an automatic gearbox", () => fun.OfflineGears[0].Rpm != manual);
+        c.Press("FunManual", "shows the manual gearbox's again", () => fun.OfflineGears[0].Rpm == manual);
+        c.Press("FunLimiterApply", "writes the hardcut into the bin", Edited, () => fun.OfflineGears[0].Rpm = "4800");
+        c.Press("FunLimiterUndo", "takes it back in one step", () => !Edited() && fun.OfflineGears[0].Rpm == manual);
+        foreach (var feature in fun.Features.ToList())
+        {
+            fun.Selected = feature;
+            Dispatcher.UIThread.RunJobs();
+            c.Audit(c.Window, NotShell);
+        }
+
+        var ecu = FakeOverlayEcu.MapSwitchFw07((byte[])bytes.Clone());
+        await shell.LiveTuning.AttachLine(ecu);
+        Assert.True(Until(() => fun.Mode == FunMode.Live && fun.CanPickSlot));
+        c.Press(SlotButton(c, "FunSlotPicker", 2), "asks the ECU to run that slot", () => Until(() => ecu.ActiveSlot == 2 && fun.Slot == 2));
+        Show(FunFeatures.Pops);
+        fun.ScalarRows.Single(row => row.Label == "Duration").Editor.Input = "1.5";
+        Assert.True(fun.ScalarRows.Single(row => row.Label == "Duration").Editor.Apply());
+        c.Press("FunSend", "sends the page to the ECU and switches it on", () => Until(() => fun.IsOn && fun.Problem is null));
+        c.Press("FunWriteToBin", "writes what the ECU confirmed into the slot of the bin", () => Until(Edited));
+        c.Press("FunAB", "puts the flashed settings back in the ECU", () => Until(() => !fun.IsOn));
+        c.Audit(c.Window, NotShell);
+        Show(FunFeatures.Hardcut);
+        shell.LiveTuning.LimiterEnabled = true;
+        shell.LiveTuning.LimiterGears[0].Rpm = "4800";
+        c.Press("FunLimiterSend", "sends the hardcut to the ECU", () => Until(() => ecu.Limiter is { Enabled: true }));
+        var bin = shell.Tune.Document!.Image.ToArray();
+        c.Press("FunLimiterToBin", "writes the hardcut the ECU confirmed into the bin", () => Until(() => !shell.Tune.Document!.Image.Bytes.SequenceEqual(bin)));
+        c.CoverRows(control => control is CheckBox { Content: "Use live limiter settings" });
+        c.Note("Use live limiter settings: a check box sent with the hardcut (FunTabTests)");
+        c.Audit(c.Window, NotShell);
+        shell.LiveTuning.Dispose();
+        shell.Fun.Dispose();
         return c;
     }
 
