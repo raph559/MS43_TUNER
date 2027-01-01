@@ -105,28 +105,17 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     public bool IsSlot1 => ActiveSlot == 1;
     public bool IsSlot2 => ActiveSlot == 2;
     public bool IsSlot3 => ActiveSlot == 3;
-    public bool CanShowBenchSlots => MapSwitch is { SupportsBenchSelect: true };
-    public bool CanSelectBenchSlot => CanShowBenchSlots && !IsReadOnly
-        && _session?.Last is { Running: false } status
-        && status.Tables.All(entry => entry.State == OverlayState.Free)
-        && status.Limiter is not { Confirmed: true };
+
+    /// <summary>The ECU takes a slot change from the app.</summary>
+    public bool OffersSlots => MapSwitch is { SupportsSelect: true };
+
+    /// <summary>Nothing on this side stands in the way of one now; the ECU still has the last word.</summary>
+    public bool CanSelectSlot => !IsReadOnly && SlotChange.CanSelect(MapSwitch, _session?.Last);
     public string SlotText => MapSwitch is { } mapSwitch ? $"Slot {ActiveSlot} of 3 · {mapSwitch.ModeLabel}" : string.Empty;
-    public string SlotHintText
-    {
-        get
-        {
-            if (MapSwitch is null) return string.Empty;
-            var status = _line is null ? null : _session?.Last;
-            var blocked = status is not null && (status.Tables.Any(entry => entry.State != OverlayState.Free) || status.Limiter is { Confirmed: true });
-            if (blocked) return "Revert live edits before switching slots.";
-            return CanShowBenchSlots
-                ? "Diagnostic selector (6D 0D): isolated bench only, engine stopped."
-                : "Switch slots on the car; the app reloads the active slot automatically.";
-        }
-    }
+    public string SlotHintText => SlotChange.Hint(MapSwitch, _line is null ? null : _session?.Last);
     public string SelectedHeaderText => Selected is not { } row ? string.Empty
         : !HasMapSwitch ? row.Title
-        : OverlayMapSwitch.IsSwitched(row.Map.Index) ? $"{row.Title} · Slot {ActiveSlot}"
+        : IsSwitched(row.Map) ? $"{row.Title} · Slot {ActiveSlot}"
         : $"{row.Title} · Shared across all slots";
     public ObservableCollection<LiveScalarRow> ScalarFields { get; } = new();
     public bool HasScalarEditor => HasVerifiedCatalogue && ScalarFields.Count > 0;
@@ -191,6 +180,9 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     public bool CanSendSelected => !IsReadOnly && Selected is { CanLoad: true };
     public ObservableCollection<LimiterRpmRow> LimiterGears { get; }
+
+    /// <summary>Which gearbox the live limits are for: from firmware 0.7 on the ECU's own, before it always the manual one.</summary>
+    public string LimiterGearboxText => $"{(_session?.Detection?.Automatic == true ? "Automatic" : "Manual")} gearbox limits · RPM in steps of 32";
     public string LimiterHysteresis { get => _limiterHysteresis; set => SetField(ref _limiterHysteresis, value); }
     public int LimiterMode { get => _limiterMode; set => SetField(ref _limiterMode, value); }
     public bool LimiterEnabled { get => _limiterEnabled; set => SetField(ref _limiterEnabled, value); }
@@ -295,10 +287,11 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
 
     public Task RevertAllAsync() => Act(session => session.RevertAsync());
 
-    /// <summary>Selects calibration <paramref name="slot"/> (1..3) via <c>6D 0D</c> on isolated bench builds (<c>H4SW</c> mode <c>0x82</c>).</summary>
-    public Task SelectSlotAsync(int slot) => !CanShowBenchSlots || slot == ActiveSlot
+    /// <summary>Asks the ECU to run slot 1, 2 or 3; a refusal says what to do first.</summary>
+    public Task SelectSlotAsync(int slot) => !OffersSlots || slot == ActiveSlot
         ? Task.CompletedTask
-        : Act(session => session.SelectSlotAsync(slot), clearProblem: true);
+        : Act(session => session.SelectSlotAsync(slot), clearProblem: true,
+            refusal: reason => $"Slot {slot} was not selected: {OverlayRefusals.OfSlotChange(reason)}.");
 
     public Task FreeAsync(LiveMapRow row) => Act(session => session.FreeAsync(row.Map.Index));
 
@@ -325,12 +318,17 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
 
         var slot = session.ActiveSlot;
-        var mapSwitch = session.MapSwitch;
-        if (mapSwitch is not null && slot > 1
-            && rows.Any(row => session.SentCopy(row.Map.Index) is not null && OverlayMapSwitch.IsSwitched(row.Map.Index))
-            && OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is null)
+        if (rows.Any(row => session.SentCopy(row.Map.Index) is not null && IsSwitched(row.Map)) && SlotMismatch(bin) is { } mismatch)
         {
-            return Task.FromResult<string?>($"Nothing was copied: the open bin does not have the three-slot map switch, so Slot {slot} maps cannot be copied into it.");
+            return Task.FromResult<string?>($"Nothing was copied: {mismatch}, so Slot {slot} maps cannot be copied into it.");
+        }
+
+        // The Fun groups of this app's own are where the bin's firmware reads them, or nowhere.
+        if (OverlayProtocol.IsCurrent(bin.Image.Bytes) && FunFeatures.OverlayOf(bin) is { } binOverlay
+            && rows.FirstOrDefault(row => session.SentCopy(row.Map.Index) is not null && row.Map.ScalarGroup?.Fields.Any(field => field.Definition is not null) == true
+                && (OverlayCatalogue.For(binOverlay)[row.Map.Index] is var own && (own.Reserved || own.Address != row.Map.Address))) is { } foreign)
+        {
+            return Task.FromResult<string?>($"Nothing was copied: the open bin has {binOverlay.Name}, which does not read {foreign.Title} from the same place. Open a bin of the ECU's firmware.");
         }
 
         // Every settings group needs its definitions before anything is copied, so a refusal never leaves half the maps copied.
@@ -339,39 +337,24 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             return Task.FromResult<string?>($"Nothing was copied: {missing.Title} needs complete matching definitions in the loaded XDF.");
         }
 
+        var slots = session.MapSwitch?.Slots;
         var source = bin.Image.ToArray();
         foreach (var row in rows)
         {
             if (session.SentCopy(row.Map.Index) is not { } sent) continue;
+            var label = slots is not null && slot > 1 && slots.IsSwitched(row.Map) ? $"Copy live edits (Slot {slot}): {row.Title}" : $"Copy live edits: {row.Title}";
             if (row.Map.ScalarGroup is { } group)
             {
-                if (ScalarsFor(row.Map) is not { } constants)
+                if (LiveScalarDefinitions.ConstantsFor(row.Map, bin.Xdf, slots, slot) is not { } constants)
                     return Task.FromResult<string?>("The settings group needs complete matching definitions in the loaded XDF.");
-                var switchedGroup = mapSwitch is not null && slot > 1 && OverlayMapSwitch.IsSwitchedGroup(row.Map.Index);
-                var plans = constants.Select((constant, i) =>
-                {
-                    var fieldOffset = group.Fields[i].Offset;
-                    var target = switchedGroup
-                        ? ConstantForSlot(bin.Xdf, constant, OverlayMapSwitch.EffectiveGroupByteAddress(row.Map.Index, fieldOffset, slot), slot)
-                        : constant;
-                    return TableEdits.SetConstantRaw(bin, target, sent[fieldOffset]);
-                }).ToArray();
-                var label = switchedGroup ? $"Copy live edits (Slot {slot}): {row.Title}" : $"Copy live edits: {row.Title}";
+                var plans = constants.Select((constant, i) => TableEdits.SetConstantRaw(bin, constant, sent[group.Fields[i].Offset])).ToArray();
                 foreach (var plan in plans) history.Apply(plan, $"{label} · {plan.Item.Title}");
             }
             else if (TableFor(row.Map) is { } table)
             {
-                var targetAddress = mapSwitch is not null && slot > 1 && OverlayMapSwitch.TableAddress(row.Map.Index, slot) is { } slotAddr
-                    ? slotAddr
-                    : row.Map.Address & 0x7FFFF;
-                var targetTable = targetAddress == (row.Map.Address & 0x7FFFF)
-                    ? table
-                    : TableForSlot(bin.Xdf, table, row.Map, targetAddress, slot);
-                sent.CopyTo(source, targetAddress);
-                var label = targetAddress == (row.Map.Address & 0x7FFFF)
-                    ? $"Copy live edits: {row.Title}"
-                    : $"Copy live edits (Slot {slot}): {row.Title}";
-                history.Apply(TableEdits.CopyFrom(bin, targetTable, BinImage.FromBytes(source)), label);
+                var target = slots?.Address(row.Map.Address, slot) ?? row.Map.Address & 0x7FFFF;
+                sent.CopyTo(source, target);
+                history.Apply(TableEdits.CopyFrom(bin, SlotDefinitions.At(bin.Xdf, table, target, slot), BinImage.FromBytes(source)), label);
             }
         }
 
@@ -405,7 +388,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var slotNote = HasMapSwitch && sent.Any(row => OverlayMapSwitch.IsSwitched(row.Map.Index)) ? $" (Slot {ActiveSlot})" : string.Empty;
+        var slotNote = sent.Any(row => IsSwitched(row.Map)) ? $" (Slot {ActiveSlot})" : string.Empty;
         Problem = $"Copied {sent.Count} {(sent.Any(row => row.Map.ScalarGroup is not null) ? (sent.Count == 1 ? "item" : "items") : (sent.Count == 1 ? "map" : "maps"))}{slotNote} to the Tune tab: save the bin there."
             + (never.Count > 0 ? $" Not copied, never sent: {string.Join(", ", never.Select(row => row.Title))}." : string.Empty)
             + (later.Count > 0 ? $" Copied as last sent, without the edits made since: {string.Join(", ", later.Select(row => row.Title))}." : string.Empty)
@@ -590,7 +573,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     }
 
     // True when the action ran and the ECU did not refuse it.
-    private async Task<bool> Act(Func<LiveTuningSession, Task<OverlayReason?>> action, bool clearProblem = false)
+    private async Task<bool> Act(Func<LiveTuningSession, Task<OverlayReason?>> action, bool clearProblem = false, Func<OverlayReason, string>? refusal = null)
     {
         AutoSend = false;
         if (_session is not { } session || IsReadOnly)
@@ -606,7 +589,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             var refused = await action(session);
             SyncPageIfSlotChanged();
             Problem = refused is { } reason
-                ? (session.ActiveSlot != slotBefore && session.Problem is { } slotMsg ? slotMsg : $"The ECU refused: {Describe(reason)}.")
+                ? (session.ActiveSlot != slotBefore && session.Problem is { } slotMsg ? slotMsg : refusal?.Invoke(reason) ?? $"The ECU refused: {OverlayRefusals.Of(reason)}.")
                 : clearProblem || Problem is null ? null : Problem;
             _sessionProblemShown = session.Problem;
             done = refused is null;
@@ -644,16 +627,10 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             detection.Flash[map.Index].CopyTo(bytes, map.Address & 0x7FFFF);
         }
 
-        var binHasSwitch = OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is not null;
-        BinDiffers = detection.MapSwitch is not null && detection.ActiveSlot > 1 && !binHasSwitch
-            ? $"The open bin does not have the three-slot map switch: edits start from the ECU's Slot {detection.ActiveSlot}."
-            : MapDefinitions.Any(map =>
-            {
-                var binBytes = detection.MapSwitch is not null && binHasSwitch
-                    ? OverlayMapSwitch.ReadFromImage(bin.Image.Bytes, map, detection.ActiveSlot)
-                    : bin.Image.Bytes.Slice(map.Address & 0x7FFFF, map.Bytes).ToArray();
-                return !binBytes.AsSpan().SequenceEqual(detection.Flash[map.Index]);
-            })
+        BinDiffers = SlotMismatch(bin) is { } mismatch
+            ? $"{char.ToUpperInvariant(mismatch[0])}{mismatch[1..]}: edits start from the ECU's Slot {detection.ActiveSlot}."
+            : MapDefinitions.Any(map => !OverlayMapSwitch.ReadFromImage(bin.Image.Bytes, map, detection.MapSwitch, detection.ActiveSlot)
+                .AsSpan().SequenceEqual(detection.Flash[map.Index]))
             ? "The ECU's maps differ from the open bin: edits start from the ECU's."
             : null;
         _page = CalibrationDocument.FromParts(bin.Xdf, BinImage.FromBytes(bytes, "live"), null);
@@ -675,7 +652,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
                 WriteCopy(map, copy);
             }
 
-            var slotTag = detection.MapSwitch is not null && detection.ActiveSlot > 1 && OverlayMapSwitch.IsSwitched(map.Index)
+            var slotTag = detection.ActiveSlot > 1 && IsSwitched(map)
                 ? $"{map.Key}:slot{detection.ActiveSlot}:"
                 : null;
             bool SameSlot(string held) => slotTag is not null
@@ -830,12 +807,13 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsSlot1));
         OnPropertyChanged(nameof(IsSlot2));
         OnPropertyChanged(nameof(IsSlot3));
-        OnPropertyChanged(nameof(CanShowBenchSlots));
-        OnPropertyChanged(nameof(CanSelectBenchSlot));
+        OnPropertyChanged(nameof(OffersSlots));
+        OnPropertyChanged(nameof(CanSelectSlot));
         OnPropertyChanged(nameof(SlotText));
         OnPropertyChanged(nameof(SlotHintText));
         OnPropertyChanged(nameof(SelectedHeaderText));
         OnPropertyChanged(nameof(LimiterScopeText));
+        OnPropertyChanged(nameof(LimiterGearboxText));
         OnPropertyChanged(nameof(CatalogueText));
         OnPropertyChanged(nameof(HasScalarEditor));
         OnPropertyChanged(nameof(HasTableEditor));
@@ -946,27 +924,13 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private static XdfTable TableForSlot(XdfDefinition xdf, XdfTable slot1Table, OverlayMap map, int targetAddress, int slot) =>
-        xdf.Tables.FirstOrDefault(table => table.Z.Data.Address is { } address && BinImage.ToOffset(address) == targetAddress
-            && table.Z.Data is { Signed: false, IsSupported: true } && table.Z.Data.ElementBits == map.ElementBits
-            && (map.ElementBits == 8 || table.Z.Data.LsbFirst) && table.Z.Data.Count * (map.ElementBits / 8) == map.Bytes)
-        ?? slot1Table with
-        {
-            Title = $"{slot1Table.Title} (Slot {slot})",
-            Z = slot1Table.Z with { Data = slot1Table.Z.Data with { Address = targetAddress } },
-        };
+    private bool IsSwitched(OverlayMap map) => MapSwitch?.Slots.IsSwitched(map) == true;
 
-    private static XdfConstant ConstantForSlot(XdfDefinition xdf, XdfConstant slot1Constant, int targetAddress, int slot)
-    {
-        if (slot1Constant.Data.Address is { } existing && BinImage.ToOffset(existing) == targetAddress) return slot1Constant;
-        return xdf.Constants.FirstOrDefault(c => c.Data is { ElementBits: 8, Signed: false, IsSupported: true, Count: 1 }
-                && c.Data.Address is { } addr && BinImage.ToOffset(addr) == targetAddress)
-            ?? slot1Constant with
-            {
-                Title = $"{slot1Constant.Title} (Slot {slot})",
-                Data = slot1Constant.Data with { Address = targetAddress },
-            };
-    }
+    /// <summary>Why the ECU's active slot has no counterpart in <paramref name="bin"/>; null when it has one, as slot 1 always does.</summary>
+    private string? SlotMismatch(CalibrationDocument bin) => MapSwitch is not { } mapSwitch || ActiveSlot == 1 ? null
+        : OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is not { } own ? "the open bin does not have the three-slot map switch"
+        : !ReferenceEquals(own.Slots, mapSwitch.Slots) ? "the open bin has the slots of another firmware version"
+        : null;
 
     private static bool SameFlash(IReadOnlyList<byte[]>? a, IReadOnlyList<byte[]> b) =>
         a is not null && a.Count == b.Count && a.Zip(b).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second));
@@ -1138,15 +1102,15 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             Problem = "Send the limiter settings before copying them to Tune.";
             return;
         }
-        var slot = _session?.ActiveSlot ?? 1;
-        if (_session?.MapSwitch is not null && slot > 1 && OverlayMapSwitch.DetectInImage(bin.Image.Bytes) is null)
+        var slot = ActiveSlot;
+        if (SlotMismatch(bin) is { } mismatch)
         {
-            Problem = $"Nothing was copied: the open bin does not have the three-slot map switch, so Slot {slot} limiter hysteresis cannot be copied into it.";
+            Problem = $"Nothing was copied: {mismatch}, so the limiter of Slot {slot} cannot be copied into it.";
             return;
         }
-        if (LimiterInBin.Find(bin.Xdf, slot) is not { } items)
+        if (LimiterInBin.Find(bin.Xdf, MapSwitch?.Slots, slot, _session.Detection?.Automatic == true) is not { } items)
         {
-            Problem = "The loaded XDF needs the manual gear limits, limiter hysteresis and cut-mode definitions. Nothing was copied.";
+            Problem = "The loaded XDF needs the gear limits, limiter hysteresis and cut-mode definitions. Nothing was copied.";
             return;
         }
         try
@@ -1193,18 +1157,4 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
             _ = AttachLine(_live.Line);
         }
     }
-
-    private static string Describe(OverlayReason reason) => reason switch
-    {
-        OverlayReason.NotRunning => "the engine is not running",
-        OverlayReason.TableOn => "the map is on",
-        OverlayReason.NotLoaded => "the map is not in the ECU",
-        OverlayReason.Integrity => "the complete table did not match its expected content (readback or CRC-32 failed)",
-        OverlayReason.Leaner => "a λ cell is leaner than flashed",
-        OverlayReason.EditLimit => "a cell exceeds the firmware's limit relative to flashed values (±8 raw for ignition/cams; 0 to +8 for AFR)",
-        OverlayReason.Session => "the ECU's editing session changed; reconnect before sending another edit",
-        OverlayReason.Revision => "the ECU has a different map revision; refresh before sending another edit",
-        OverlayReason.Overlap or OverlayReason.Range => "it does not fit in the ECU's copy area",
-        _ => reason.ToString(),
-    };
 }

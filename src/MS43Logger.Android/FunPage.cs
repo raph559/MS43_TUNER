@@ -35,7 +35,8 @@ internal sealed class FunPage
     private readonly EditText _hysteresis;
     private readonly Picker _cutMode;
     private readonly CheckBox _limiterOn;
-    private readonly TextView _limiterState;
+    private readonly TextView _limiterState, _gearbox;
+    private int _limiterSlot = 1;
     private IReadOnlyList<FieldEditor>? _builtFor;
     private string _key = FunFeatures.Pops;
     private int _cut;
@@ -137,6 +138,8 @@ internal sealed class FunPage
         detail.AddView(_fields, Ui.Full(c));
 
         _hardcut = Ui.Column(c);
+        _gearbox = Ui.Text(c, string.Empty, 14, Ui.Ink2);
+        _hardcut.AddView(_gearbox, Ui.Full(c));
         string[] ordinals = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
         for (var i = 0; i < 6; i++) _gears[i] = Ui.NumberField(c, signed: false);
         _hysteresis = Ui.NumberField(c, signed: false);
@@ -144,7 +147,7 @@ internal sealed class FunPage
         if (_stacked)
         {
             // One setting a line: the six gears in order, then hysteresis and the cut mode.
-            for (var i = 0; i < 6; i++) _hardcut.AddView(Labelled(c, $"{ordinals[i]} gear", _gears[i], "rpm"), Ui.Full(c, i == 0 ? 0 : 10));
+            for (var i = 0; i < 6; i++) _hardcut.AddView(Labelled(c, $"{ordinals[i]} gear", _gears[i], "rpm"), Ui.Full(c, 10));
             _hardcut.AddView(Labelled(c, "Hysteresis", _hysteresis, "rpm"), Ui.Full(c, 10));
             _hardcut.AddView(Labelled(c, "Cut mode", _cutMode.Button, string.Empty), Ui.Full(c, 10));
         }
@@ -155,7 +158,7 @@ internal sealed class FunPage
                 var pair = Ui.Row(c);
                 pair.AddView(Labelled(c, $"{ordinals[r]} gear", _gears[r], "rpm"), Ui.Weight(1));
                 pair.AddView(Labelled(c, $"{ordinals[r + 3]} gear", _gears[r + 3], "rpm"), Ui.Weight(1));
-                _hardcut.AddView(pair, Ui.Full(c, r == 0 ? 0 : 10));
+                _hardcut.AddView(pair, Ui.Full(c, 10));
             }
             var last = Ui.Row(c);
             last.AddView(Labelled(c, "Hysteresis", _hysteresis, "rpm"), Ui.Weight(1));
@@ -214,10 +217,7 @@ internal sealed class FunPage
             var chosen = features.Single(f => f.Key == _key);
             var hardcut = _key == FunFeatures.Hardcut;
             var group = chosen.IsAvailable && !hardcut;
-            var perSlot = _key is FunFeatures.LaunchControl or FunFeatures.NoLiftShift or FunFeatures.RollingAntiLag or FunFeatures.Hardcut;
-            _title.Text = _fun.HasMapSwitch
-                ? $"{chosen.Title} · {(perSlot ? $"Slot {_fun.ActiveSlot}" : "Shared")}"
-                : chosen.Title;
+            _title.Text = _fun.HasMapSwitch ? $"{chosen.Title} · {_fun.SlotScopeOf(_key)}" : chosen.Title;
             var on = group && _fun.IsOn(_key);
             _state.Text = group ? _fun.StateText(_key) : string.Empty;
             _state.SetTextColor(on ? Ui.NowText : Ui.Ink2);
@@ -242,8 +242,10 @@ internal sealed class FunPage
 
             _hardcut.Visibility = chosen.IsAvailable && hardcut ? ViewStates.Visible : ViewStates.Gone;
             _limiterState.Text = _fun.LimiterState;
-            // The limiter fields are filled once the ECU's settings are known, never over what is being typed.
-            if (_gears.All(gear => string.IsNullOrEmpty(gear.Text)) && _fun.LimiterGears.Any(gear => gear.Length > 0)) LoadLimiterFields();
+            _gearbox.Text = _fun.LimiterIsAutomatic ? "Automatic gearbox limits" : "Manual gearbox limits";
+            // The limiter fields are filled once the ECU's settings are known and again for another slot, never over what is being typed.
+            if (_limiterSlot != _fun.ActiveSlot
+                || _gears.All(gear => string.IsNullOrEmpty(gear.Text)) && _fun.LimiterGears.Any(gear => gear.Length > 0)) LoadLimiterFields();
         }
         finally
         {
@@ -272,6 +274,7 @@ internal sealed class FunPage
 
     private void LoadLimiterFields()
     {
+        _limiterSlot = _fun.ActiveSlot;
         for (var i = 0; i < 6; i++) _gears[i].Text = _fun.LimiterGears[i];
         _hysteresis.Text = _fun.LimiterHysteresis;
         _cut = _fun.LimiterMode;

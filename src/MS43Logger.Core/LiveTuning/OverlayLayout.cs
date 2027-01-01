@@ -27,6 +27,9 @@ public sealed record OverlayLayout(int PoolAAddress, int PoolAEnd, int PoolAStor
     /// <summary>V11.4 adds a 24-byte fixed boost PWM curve. The two RAM pools are unchanged.</summary>
     public static readonly OverlayLayout V114 = V112 with { Minor = 4 };
 
+    /// <summary>V11.5 (firmware 0.7): V11.4's RAM and tables.</summary>
+    public static readonly OverlayLayout V115 = V112 with { Minor = 5 };
+
     /// <summary>Whether this layout supports 4-tier sparse VE zones (V11.1 and later).</summary>
     public bool HasZones => PoolAEnd >= 1036;
 
@@ -44,6 +47,7 @@ public sealed record OverlayLayout(int PoolAAddress, int PoolAEnd, int PoolAStor
 
     public static OverlayLayout For(OverlayHeader? header) => header switch
     {
+        { Version: OverlayProtocol.VeVersion, Minor: 5 } => V115,
         { Version: OverlayProtocol.VeVersion, Minor: 4 } => V114,
         { Version: OverlayProtocol.VeVersion, Minor: 3 } => V113,
         { Version: OverlayProtocol.VeVersion, Minor: 2 } => V112,

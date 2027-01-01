@@ -6,10 +6,11 @@ namespace MS43Logger.Core.LiveTuning;
 public static class OverlayProtocol
 {
     // V10.5 moves Fun defaults to calibration; V11.0 adds 16-bit VE maps; V11.1 adds 1,264 B RAM + VE zones (0.4) and H4SW map switch (0.5); V11.2 adds 15 more live tables (0.6);
-    // V11.3 adds the four full-load VANOS curves (0.6.1). V11.4 adds fixed boost PWM (0.6.5).
-    public const int Version = 10, Minor = 4, NewestMinor = 5, VeVersion = 11;
+    // V11.3 adds the four full-load VANOS curves (0.6.1). V11.4 adds fixed boost PWM (0.6.5). V11.5 keeps its maps, makes group 139
+    // the launch control's contact and wheel step, and changes slot from the app in every three-slot build (0.7).
+    public const int Version = 10, Minor = 4, NewestMinor = 5, VeVersion = 11, NewestVeMinor = 5;
     /// <summary>The firmware to flash for live tuning, and every firmware this app speaks, as users know them.</summary>
-    public const string Label = "0.6.5", Labels = "firmware 0.6.5, 0.6.1, 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4";
+    public const string Label = "0.7", Labels = "firmware 0.7, 0.6.5, 0.6.1, 0.6, 0.5, 0.4, 0.3, v10.5 or v10.4";
 
     public const int PatchBytes = 8;
     // Shorter <= 80-byte DS2 write frames reduce 125 kbaud ISR overrun exposure while staying well inside the
@@ -32,7 +33,7 @@ public static class OverlayProtocol
         return bytes;
     }
 
-    /// <summary>Diagnostic slot select (<c>6D 0D</c>, isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    /// <summary>Slot change (<c>6D 0D</c>): every three-slot build from firmware 0.7 on, bench builds (<c>H4SW</c> mode <c>0x82</c>) before.</summary>
     public static byte[] SelectSlot(int slot, uint session, uint revision)
     {
         OverlayMapSwitch.ValidateSlot(slot);
@@ -75,7 +76,7 @@ public static class OverlayProtocol
         return (OverlayContract.Refusal(response), 0);
     }
 
-    /// <summary>Parses a <c>6D 0D</c> bench slot-select reply: 5-byte <c>A0 &lt;slot&gt;</c> on acceptance, or a B0/B1 refusal.</summary>
+    /// <summary>Parses a <c>6D 0D</c> reply: 5-byte <c>A0 &lt;slot&gt;</c> on acceptance, or a B0/B1 refusal.</summary>
     public static (OverlayReason? Reason, int Slot) SelectSlotResponse(byte[] response)
     {
         OverlayContract.ValidateFrame(response);
@@ -99,7 +100,7 @@ public static class OverlayProtocol
     }
 
     private static bool Supported(int version, int minor) =>
-        (version, minor) is (Version, >= Minor and <= NewestMinor) or (VeVersion, >= 0 and <= 4);
+        (version, minor) is (Version, >= Minor and <= NewestMinor) or (VeVersion, >= 0 and <= NewestVeMinor);
 
     /// <summary>The header magic's low byte: D0h plus the version, plus the minor on V11.x whose RAM/bitmap layouts differ.</summary>
     public static int MagicLow(OverlayHeader header) => 0xD0 + header.Version + (header.Version == VeVersion ? header.Minor : 0);
@@ -109,6 +110,10 @@ public static class OverlayProtocol
     /// <summary>Whether a bin carries this overlay in its header at file 0x4B544.</summary>
     public static bool IsCurrent(ReadOnlySpan<byte> image) =>
         Supported(OverlayHeader.VersionIn(image), OverlayHeader.MinorIn(image));
+
+    /// <summary>Whether launch control can be armed by the clutch or the brake, with its rpm on the wheel (group 139, from firmware 0.7 on).</summary>
+    public static bool HasLaunchContact(ReadOnlySpan<byte> image) =>
+        OverlayHeader.VersionIn(image) == VeVersion && OverlayHeader.MinorIn(image) is >= 5 and <= NewestVeMinor;
 
     private static uint Get(byte[] data, int at) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(at));
     private static void Put(byte[] data, int at, uint value) => BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(at), value);

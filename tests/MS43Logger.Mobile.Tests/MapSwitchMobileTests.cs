@@ -38,13 +38,13 @@ public sealed class MapSwitchMobileTests : IDisposable
         Assert.Equal("Slot 2", maps.SlotScopeText(0));
         Assert.Equal("Shared", maps.SlotScopeText(143));
         Assert.Contains("slot=2", maps.CsvTags);
-        Assert.True(maps.CanShowBenchSlots);
-        Assert.True(maps.CanSelectBenchSlot);
+        Assert.True(maps.OffersSlots);
+        Assert.True(maps.CanSelectSlot);
 
         Assert.True(await maps.SelectSlotAsync(3), maps.Problem);
         Assert.Equal(3, maps.ActiveSlot);
-        Assert.Equal(image[OverlayMapSwitch.TableAddress(0, 3)!.Value], fun.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
-        Assert.Equal((image[OverlayMapSwitch.LimiterHysteresisAddress(3)] * 32).ToString(), fun.LimiterHysteresis);
+        Assert.Equal(image[SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[0].Address, 3)], fun.Page!.Image.Bytes[OverlayCatalogue.MapsFw04[0].Address]);
+        Assert.Equal((image[SlotLayout.V1.Address(LimiterInBin.HysteresisAt, 3)] * 32).ToString(), fun.LimiterHysteresis);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class MapSwitchMobileTests : IDisposable
 
         // Edit ign98_pl (switched table, row 0) and LC activation (switched byte 0 of group 124) + LC vs_max (shared byte 1 of group 124).
         var slot1TableBefore = image[OverlayCatalogue.MapsFw04[0].Address];
-        var slot2TableBefore = image[OverlayMapSwitch.TableAddress(0, 2)!.Value];
+        var slot2TableBefore = image[SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[0].Address, 2)];
         Assert.True(maps.Step(new CellRange(0, 0, 0, 0), 3));
         var lcFields = fun.FieldsOf(FunFeatures.LaunchControl);
         Assert.True(lcFields[0].Choose(1)); // switched byte (offset 0) -> 0x71410
@@ -125,10 +125,50 @@ public sealed class MapSwitchMobileTests : IDisposable
         Assert.NotNull(flashEcu.WrittenCalibration);
         var cal = flashEcu.WrittenCalibration!;
         Assert.Equal(slot1TableBefore, cal[OverlayCatalogue.MapsFw04[0].Address - CalibrationWriter.Start]);
-        Assert.Equal((byte)(slot2TableBefore + 3), cal[OverlayMapSwitch.TableAddress(0, 2)!.Value - CalibrationWriter.Start]);
-        Assert.Equal((byte)1, cal[OverlayMapSwitch.Slot2Bank - CalibrationWriter.Start]);
-        Assert.Equal((byte)10, cal[(OverlayMapSwitch.GroupsBase + 1) - CalibrationWriter.Start]);
+        Assert.Equal((byte)(slot2TableBefore + 3), cal[SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[0].Address, 2) - CalibrationWriter.Start]);
+        Assert.Equal((byte)1, cal[SlotLayout.V1.Address(0x7132C, 2) - CalibrationWriter.Start]);
+        Assert.Equal((byte)10, cal[0x7132D - CalibrationWriter.Start]);
         Assert.True(CalibrationChecksums.Read((a, n) => flashEcu.Read(a, n)).Verify(cal));
+    }
+
+    /// <summary>Firmware 0.7: what a slot has of its own since then goes into that slot, and slot 1 keeps every byte.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task PermanentWrite_OnFirmware07_PutsThePedalPopsAndLaunchSettingsIntoTheActiveSlotOnly(int slot)
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(slots: SlotLayout.V2);
+        PrepareChecksumsAndTags(image);
+        var fun = new FunController(Xdf.Value);
+        var maps = new LiveMapsController(fun);
+        await fun.AttachAsync(FakeOverlayEcu.MapSwitchFw07(image, initialSlot: slot));
+        Assert.True(fun.IsLive, fun.ReadOnlyReason);
+        foreach (var feature in FunFeatures.Order) Assert.Equal($"Slot {slot}", fun.SlotScopeOf(feature));
+        Assert.Equal(($"Slot {slot}", "Shared"), (maps.SlotScopeText(189), maps.SlotScopeText(3)));
+
+        foreach (var table in new[] { 136, 137, 189, 190 })
+        {
+            await maps.SelectAsync(table);
+            Assert.True(maps.Step(new CellRange(0, 0, 0, 0), 5));
+        }
+        Assert.True(fun.FieldsOf(FunFeatures.Pops)[1].Apply("3.3"));
+        Assert.True(fun.FieldsOf(FunFeatures.LaunchControl)[1].Apply("17"));                 // shared by the slots until 0.6.5
+        Assert.True(fun.FieldsOf(FunFeatures.LaunchControl).Single(field => field.Label == "Armed by").Choose(1));
+        Assert.True(fun.FieldsOf(FunFeatures.Blip)[2].Apply("77"));
+
+        var ecu = new FakeFlashEcu((byte[])image.Clone(), slot, MapSwitchMode.Live, SlotLayout.V2);
+        var writer = new PermanentWriteController(fun, maps, new FakeWriteHost(ecu), Path.Combine(_folder, $"w07-{slot}"), a => a());
+        await writer.WriteEditsAsync();
+        Assert.True(writer.State == PermanentWriteState.Done, writer.StatusText);
+        var calibration = ecu.WrittenCalibration!;
+        var changed = Enumerable.Range(0, calibration.Length).Select(i => i + CalibrationWriter.Start).Where(at => calibration[at - CalibrationWriter.Start] != image[at]).ToArray();
+        int Own(int address) => SlotLayout.V2.Address(address, slot);
+        var expected = new[] { Own(0x7E4DC), Own(0x7E5FC), Own(0x7E8D4), Own(0x7BA6E), Own(0x71351), Own(0x7132D), Own(0x71358), Own(0x71362) };
+        Assert.All(expected, at => Assert.InRange(at, 0x71410, 0x7292F));
+        Assert.Subset(expected.Concat([0x72FFC, 0x72FFD, 0x72FFE, 0x72FFF, 0x73FE0, 0x73FE1]).ToHashSet(), changed.ToHashSet());
+        Assert.Subset(changed.ToHashSet(), expected.ToHashSet());
+        Assert.Equal((33, 17, 1, 77), (calibration[Own(0x71351) - CalibrationWriter.Start], calibration[Own(0x7132D) - CalibrationWriter.Start],
+            calibration[Own(0x71358) - CalibrationWriter.Start], calibration[Own(0x71362) - CalibrationWriter.Start]));
     }
 
     [Fact]
@@ -223,7 +263,7 @@ public sealed class MapSwitchMobileTests : IDisposable
         public Task<T> RunExclusiveAsync<T>(Func<IDs2Line, T> work, string busy, string afterwards) => Task.FromResult(work(line));
     }
 
-    private sealed class FakeFlashEcu(byte[] image, int activeSlot, MapSwitchMode mode) : IDs2Line
+    private sealed class FakeFlashEcu(byte[] image, int activeSlot, MapSwitchMode mode, SlotLayout? slots = null) : IDs2Line
     {
         private readonly byte[] _cal = image.AsSpan(CalibrationWriter.Start, CalibrationWriter.Size).ToArray();
         public bool Erased { get; private set; }
@@ -240,7 +280,7 @@ public sealed class MapSwitchMobileTests : IDisposable
                 return s;
             }
             if (address >= OverlayMapSwitch.ProgramMarkerAddress && address < OverlayMapSwitch.ProgramMarkerAddress + 8)
-                return OverlayMapSwitch.Marker(mode).AsSpan(address - OverlayMapSwitch.ProgramMarkerAddress, count).ToArray();
+                return OverlayMapSwitch.Marker(slots ?? SlotLayout.V1, mode).AsSpan(address - OverlayMapSwitch.ProgramMarkerAddress, count).ToArray();
             if (address >= CalibrationWriter.Start && address + count <= CalibrationWriter.End)
                 return _cal.AsSpan(address - CalibrationWriter.Start, count).ToArray();
             return image.AsSpan(address & 0x7FFFF, count).ToArray();

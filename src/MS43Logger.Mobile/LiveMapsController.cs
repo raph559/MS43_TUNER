@@ -83,15 +83,17 @@ public sealed class LiveMapsController
 
     public int ActiveSlot => _owner.ActiveSlot;
 
-    public bool CanShowBenchSlots => _owner.CanShowBenchSlots;
+    public bool OffersSlots => _owner.OffersSlots;
 
-    public bool CanSelectBenchSlot => _owner.CanSelectBenchSlot;
+    public bool CanSelectSlot => _owner.CanSelectSlot;
+
+    public string SlotHint => _owner.SlotHint;
 
     public string SlotText => _owner.SlotText;
 
-    public bool IsSwitched(int index) => HasMapSwitch && OverlayMapSwitch.IsSwitched(index);
+    public bool IsSwitched(int index) => MapSwitch is { } mapSwitch && index >= 0 && index < _owner.Maps.Count && mapSwitch.Slots.IsSwitched(_owner.Maps[index]);
 
-    public string SlotScopeText(int index) => !HasMapSwitch ? string.Empty : OverlayMapSwitch.IsSwitched(index) ? $"Slot {ActiveSlot}" : "Shared";
+    public string SlotScopeText(int index) => !HasMapSwitch ? string.Empty : IsSwitched(index) ? $"Slot {ActiveSlot}" : "Shared";
 
     public Task<bool> SelectSlotAsync(int slot)
     {

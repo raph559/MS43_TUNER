@@ -5,7 +5,17 @@ namespace MS43Logger.Core.LiveTuning;
 /// <summary>The XDF constants (or, for pops, the app's own definitions) behind each field of a settings group.</summary>
 public static class LiveScalarDefinitions
 {
-    /// <summary>One constant per field, in field order; null when the XDF lacks any of them.</summary>
+    /// <summary>
+    /// One constant per field, in field order, at the places <paramref name="slot"/> has in a bin with
+    /// <paramref name="slots"/>; null when the XDF lacks any of them.
+    /// </summary>
+    public static IReadOnlyList<XdfConstant>? ConstantsFor(OverlayMap map, XdfDefinition xdf, SlotLayout? slots, int slot) =>
+        ConstantsFor(map, xdf) is not { } constants ? null
+            : slots is null || slot == 1 ? constants
+            : constants.Select((constant, i) =>
+                SlotDefinitions.At(xdf, constant, slots.Address(map.Address + map.ScalarGroup!.Fields[i].Offset, slot), slot)).ToArray();
+
+    /// <summary>One constant per field, in field order, at slot 1's places; null when the XDF lacks any of them.</summary>
     public static IReadOnlyList<XdfConstant>? ConstantsFor(OverlayMap map, XdfDefinition xdf)
     {
         ArgumentNullException.ThrowIfNull(xdf);

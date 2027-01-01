@@ -34,7 +34,7 @@ public sealed class ValueEditorViewModel : ViewModelBase, IDisposable
         _history = history ?? throw new ArgumentNullException(nameof(history));
         Item = item ?? throw new ArgumentNullException(nameof(item));
         // The choices as this bin's overlay reads them (the current overlay names its LC/NLS/RAL triggers).
-        Choices = item is XdfConstant constant ? catalog.Choices(constant, OverlayProtocol.IsCurrent(document.Image.Bytes))?.Select(choice => new ChoiceItem(choice.Value, choice.Label)).ToList() : null;
+        Choices = item is XdfConstant constant ? catalog.Choices(constant, document.Image.Bytes)?.Select(choice => new ChoiceItem(choice.Value, choice.Label)).ToList() : null;
         Limits = item is XdfConstant limited
             ? EditLimits.For(document.Reader.Codec, limited.Math, limited.Data, limited.RangeLow, limited.RangeHigh)
             : new EditLimits(0, 1, 1, null, null);

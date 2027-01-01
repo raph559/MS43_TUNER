@@ -78,7 +78,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
             Assert.Equal("slot=2", shell.LiveTuning.CsvCell);
             Assert.Contains("firmware 0.5 · Slot 2", shell.Fun.ModeText, StringComparison.Ordinal);
             Assert.True(Find.Named<Control>(window, "LiveSlotPanel").IsEffectivelyVisible);
-            Assert.False(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+            Assert.False(Find.Named<Control>(window, "LiveSlotButtons").IsEffectivelyVisible);
 
             // Switched table vs shared VE header scope.
             shell.LiveTuning.Selected = shell.LiveTuning.Maps[0];
@@ -93,9 +93,9 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
             await shell.LiveTuning.AttachLine(bench);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-            Assert.True(shell.LiveTuning.CanShowBenchSlots);
-            Assert.True(shell.LiveTuning.CanSelectBenchSlot);
-            Assert.True(Find.Named<Control>(window, "LiveBenchSlotButtons").IsEffectivelyVisible);
+            Assert.True(shell.LiveTuning.OffersSlots);
+            Assert.True(shell.LiveTuning.CanSelectSlot);
+            Assert.True(Find.Named<Control>(window, "LiveSlotButtons").IsEffectivelyVisible);
 
             await shell.LiveTuning.SelectSlotAsync(3);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -159,7 +159,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         await page.AttachLine(ecu);
 
         var slot1Addr = OverlayCatalogue.MapsFw04[0].Address;
-        var slot2Addr = OverlayMapSwitch.TableAddress(0, 2)!.Value;
+        var slot2Addr = SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[0].Address, 2);
         var slot1Before = tune.Document!.Image.Bytes[slot1Addr];
         var slot2Before = tune.Document.Image.Bytes[slot2Addr];
 
@@ -181,7 +181,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         await page.SendLimiterAsync();
         page.CopyLimiterToTune();
         Assert.Equal(slot1HystBefore, tune.Document.Image.Bytes[LimiterInBin.HysteresisAt]);
-        Assert.Equal((byte)4, tune.Document.Image.Bytes[OverlayMapSwitch.LimiterHysteresisAddress(2)]);
+        Assert.Equal((byte)4, tune.Document.Image.Bytes[SlotLayout.V1.Address(LimiterInBin.HysteresisAt, 2)]);
 
         // Undo reverses the copy cleanly.
         Assert.True(tune.History!.Undo());
@@ -197,6 +197,131 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         page.CopyLimiterToTune();
         Assert.StartsWith("Nothing was copied", page.Problem, StringComparison.Ordinal);
         Assert.Equal(plainBefore, tune.Document.Image.ToArray());
+    }
+
+    private static byte[] MakeFirmware07Bin()
+    {
+        var bytes = FakeOverlayEcu.MapSwitchImage(slots: SlotLayout.V2);
+        Encoding.ASCII.GetBytes("ca43X001.DAT").CopyTo(bytes, 0x70040);
+        "LTOV"u8.CopyTo(bytes.AsSpan(0x4B544));
+        (bytes[0x4B548], bytes[0x4B549]) = (11, 5);
+        return bytes;
+    }
+
+    [AvaloniaFact]
+    public async Task Firmware07_TheSlotButtonsWorkWithTheEngineRunning_AndARefusalSaysWhatToDo()
+    {
+        var (window, shell) = TestShell.Create();
+        try
+        {
+            window.Show();
+            window.FindControl<ToggleButton>("TabLiveTuning")!.IsChecked = true;
+            var bytes = MakeFirmware07Bin();
+            await shell.Tune.OpenAsync(WriteBin(_folder, "fw07.bin", bytes), BundledXdf);
+            var ecu = FakeOverlayEcu.MapSwitchFw07((byte[])bytes.Clone());
+            var page = shell.LiveTuning;
+            await page.AttachLine(ecu);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Assert.True(ecu.Running);
+            Assert.Null(page.BinDiffers);
+            Assert.Contains("Firmware 0.7 found · Slot 1 · engine running", page.LinkText, StringComparison.Ordinal);
+            var buttons = Find.Named<Control>(window, "LiveSlotButtons");
+            Assert.True(buttons.IsEffectivelyVisible && buttons.IsEffectivelyEnabled);
+            Assert.DoesNotContain("bench", page.SlotHintText, StringComparison.OrdinalIgnoreCase);
+
+            await page.SelectSlotAsync(2);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal((2, 2, null), (ecu.ActiveSlot, page.ActiveSlot, page.Problem));
+            Assert.Equal(20, page.Page!.Image.Bytes[0x71351]);
+
+            ecu.RefuseSlot = OverlayReason.Fuel;
+            await page.SelectSlotAsync(3);
+            Assert.Equal("Slot 3 was not selected: that slot is for another fuel; stop the engine first.", page.Problem);
+            Assert.Equal(2, page.ActiveSlot);
+            ecu.RefuseSlot = null;
+
+            // An edit in the ECU takes the buttons away until it is reverted.
+            page.Selected = page.Maps[0];
+            page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+            Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 1)), page.Editor.Message);
+            Assert.True(await page.SendAsync(page.Maps[0]), page.Problem);
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.False(buttons.IsEffectivelyEnabled);
+            Assert.Equal("Revert live edits before switching slots.", page.SlotHintText);
+            await page.RevertAllAsync();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(buttons.IsEffectivelyEnabled);
+        }
+        finally
+        {
+            shell.LiveTuning.Dispose();
+            shell.Fun.Dispose();
+            window.Close();
+        }
+    }
+
+    /// <summary>Firmware 0.7: whatever is copied out of slot 2 lands in slot 2, and every other byte of the bin stays.</summary>
+    [AvaloniaFact]
+    public async Task Firmware07_CopyToTuneFromSlot2_ChangesSlot2Only_AndRefusesTheOlderSlotLayout()
+    {
+        var bytes = MakeFirmware07Bin();
+        var tune = new TuneViewModel(AppSettings.Load(_folder));
+        await tune.OpenAsync(WriteBin(_folder, "fw07-copy.bin", bytes), BundledXdf);
+        var ecu = FakeOverlayEcu.MapSwitchFw07((byte[])bytes.Clone(), initialSlot: 2, automatic: true);
+        using var page = new LiveTuningViewModel(new MainWindowViewModel(ports: () => ["COM1"]), tune, new LiveEditStore(Path.Combine(_folder, "live-edits.json")));
+        await page.AttachLine(ecu);
+        Assert.Equal("Automatic gearbox limits · RPM in steps of 32", page.LimiterGearboxText);
+        Assert.All(page.LimiterGears, gear => Assert.Equal((200 * 32).ToString(), gear.Rpm));
+
+        // A pedal table, pops, the blip, and the launch control bytes the slots shared before.
+        page.Selected = page.Maps[189];
+        page.Editor!.Selection = new CellRange(0, 0, 0, 0);
+        Assert.True(page.Editor.Apply(new EditRequest(EditKind.Step, 5)), page.Editor.Message);
+        void Set(int group, int offset, string value)
+        {
+            var row = page.BuildScalarRows(page.Maps[group].Map)![offset];
+            row.Editor.Input = value;
+            Assert.True(row.Editor.Apply(), row.Editor.Message);
+            row.Dispose();
+        }
+        Set(OverlaySettings.Pops, 1, "3.3");
+        Set(OverlaySettings.Blip, 2, "77");
+        Set(OverlaySettings.LaunchControl, 1, "17");
+        Set(OverlaySettings.LaunchContact, 1, "160");
+        var rows = new[] { 189, OverlaySettings.Pops, OverlaySettings.Blip, OverlaySettings.LaunchControl, OverlaySettings.LaunchContact }.Select(i => page.Maps[i]).ToArray();
+        foreach (var row in rows) Assert.True(await page.SendAsync(row), page.Problem);
+        Assert.Null(await page.CopyToTuneAsync(rows));
+        page.LimiterGears[0].Rpm = "4800";
+        page.LimiterHysteresis = "128";
+        page.LimiterMode = 0;
+        page.LimiterEnabled = true;
+        await page.SendLimiterAsync();
+        page.CopyLimiterToTune();
+        Assert.StartsWith("Copied the confirmed limiter settings (Slot 2)", page.Problem, StringComparison.Ordinal);
+
+        var after = tune.Document!.Image.ToArray();
+        int Own(int address) => SlotLayout.V2.Address(address, 2);
+        var expected = new Dictionary<int, byte>
+        {
+            [Own(0x71351)] = 33, [Own(0x71362)] = 77, [Own(0x7132D)] = 17, [Own(0x71359)] = 5,
+            [Own(LimiterInBin.AutomaticGearsAt)] = 150, [Own(LimiterInBin.HysteresisAt)] = 4, [Own(LimiterInBin.ModeAt)] = 0,
+        };
+        foreach (var (at, value) in expected) Assert.Equal((at, value), (at, after[at]));
+        var changed = Enumerable.Range(0, after.Length).Where(at => after[at] != bytes[at]).ToArray();
+        Assert.Equal(expected.Keys.Append(Own(0x7E8D4)).Order(), changed);
+        Assert.All(changed, at => Assert.InRange(at, 0x71410, 0x7292F));
+
+        // A 0.6.5 bin keeps its slots in layout 1: pops and the pedal would land in all three. Nothing is copied.
+        var older = MakeSwitchBin();
+        (older[0x4B548], older[0x4B549]) = (11, 4);
+        await tune.OpenAsync(WriteBin(_folder, "fw065-copy.bin", older), BundledXdf);
+        var before = tune.Document!.Image.ToArray();
+        Assert.Equal("Nothing was copied: the open bin has the slots of another firmware version, so Slot 2 maps cannot be copied into it.",
+            await page.CopyToTuneAsync(rows));
+        page.CopyLimiterToTune();
+        Assert.StartsWith("Nothing was copied: the open bin has the slots of another firmware version", page.Problem, StringComparison.Ordinal);
+        Assert.Equal(before, tune.Document.Image.ToArray());
     }
 
     [AvaloniaFact]
@@ -227,7 +352,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
 
         // Edit ID 183 (ip_dri_n_sp_is__tco) in Slot 2, send live, and Copy to Tune -> writes 0x72140, leaves 0x79F74 untouched.
         var slot1Addr = OverlayCatalogue.MapsFw06[183].Address;
-        var slot2Addr = OverlayMapSwitch.TableAddress(183, 2)!.Value;
+        var slot2Addr = SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[183].Address, 2);
         var slot1Before = tune.Document!.Image.Bytes.Slice(slot1Addr, 12).ToArray();
         var slot2Before = tune.Document.Image.Bytes.Slice(slot2Addr, 12).ToArray();
 
@@ -293,7 +418,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
         page.Selected = row;
         Assert.False(page.AutoSend);
         Assert.Contains("ip_bc_fixed_pwm__n", page.SelectedHeaderText);
-        var address = OverlayMapSwitch.TableAddress(202, 2)!.Value;
+        var address = SlotLayout.V1.Address(OverlayCatalogue.MapsFw065[202].Address, 2);
         page.AutoSend = true;
         Assert.True(page.AutoSend, page.ReadOnlyReason);
         page.Editor!.Selection = new CellRange(0, 0, 0, 0);

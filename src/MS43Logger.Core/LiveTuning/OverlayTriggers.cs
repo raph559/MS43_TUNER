@@ -21,6 +21,12 @@ public static class OverlayTriggers
         (AscOff, "ASC off + clutch", "ASC off + clutch"), (AirConOn, "A/C on + clutch", "A/C + clutch"),
     ];
 
+    // From firmware 0.7 on, launch control's own setting says whether the clutch or the brake arms it.
+    private static readonly (byte, string, string)[] LaunchTriggers =
+    [
+        (0, "Off", "Off"), (1, "Always on", "On"), (2, "Cruise light on", "Cruise"), (AscOff, "ASC off", "ASC off"), (AirConOn, "A/C on", "A/C on"),
+    ];
+
     // Anti-lag has no cruise-light trigger: stock RAL is blocked while the cruise main switch is on.
     private static readonly (byte, string, string)[] ButtonTriggers =
     [
@@ -28,9 +34,13 @@ public static class OverlayTriggers
         (AscOff, "ASC off + \u201c\u2212\u201d", "ASC off + \u2212"), (AirConOn, "A/C on + \u201c\u2212\u201d", "A/C + \u2212"),
     ];
 
-    /// <summary>Named LC/NLS/RAL triggers; empty for other IDs. The clutch or "\u2212" button still fires the feature.</summary>
-    public static IReadOnlyList<(byte Value, string Label, string Short)> For(int table) => table switch
+    /// <summary>
+    /// Named LC/NLS/RAL triggers; empty for other IDs. The clutch, the brake or the "\u2212" button still fires the feature.
+    /// </summary>
+    /// <param name="launchContact">Firmware 0.7 on: what arms launch control is a setting of its own.</param>
+    public static IReadOnlyList<(byte Value, string Label, string Short)> For(int table, bool launchContact = false) => table switch
     {
+        OverlaySettings.LaunchControl when launchContact => LaunchTriggers,
         OverlaySettings.LaunchControl or OverlaySettings.NoLiftShift => ClutchTriggers,
         OverlaySettings.RollingAntiLag => ButtonTriggers,
         _ => [],

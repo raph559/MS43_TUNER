@@ -169,16 +169,16 @@
                     <TextBlock Classes="label" Text="Map slot" />
                     <TextBlock Name="LiveSlotText" Classes="body" Text="{Binding SlotText}" TextWrapping="Wrap" />
                     <TextBlock Name="LiveSlotHint" Classes="state" Text="{Binding SlotHintText}" TextWrapping="Wrap" />
-                    <UniformGrid Name="LiveBenchSlotButtons" Columns="3" IsVisible="{Binding CanShowBenchSlots}" IsEnabled="{Binding CanSelectBenchSlot}">
-                        <Button Name="LiveBenchSlot1" Content="Slot 1" Tag="1" Click="Slot_Click" Classes.primary="{Binding IsSlot1}"
+                    <UniformGrid Name="LiveSlotButtons" Columns="3" IsVisible="{Binding OffersSlots}" IsEnabled="{Binding CanSelectSlot}">
+                        <Button Name="LiveSlot1" Content="Slot 1" Tag="1" Click="Slot_Click" Classes.primary="{Binding IsSlot1}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0"
-                                AutomationProperties.Name="Select bench Slot 1" />
-                        <Button Name="LiveBenchSlot2" Content="Slot 2" Tag="2" Click="Slot_Click" Classes.primary="{Binding IsSlot2}"
+                                AutomationProperties.Name="Switch to Slot 1" />
+                        <Button Name="LiveSlot2" Content="Slot 2" Tag="2" Click="Slot_Click" Classes.primary="{Binding IsSlot2}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="2,0"
-                                AutomationProperties.Name="Select bench Slot 2" />
-                        <Button Name="LiveBenchSlot3" Content="Slot 3" Tag="3" Click="Slot_Click" Classes.primary="{Binding IsSlot3}"
+                                AutomationProperties.Name="Switch to Slot 2" />
+                        <Button Name="LiveSlot3" Content="Slot 3" Tag="3" Click="Slot_Click" Classes.primary="{Binding IsSlot3}"
                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,0,0,0"
-                                AutomationProperties.Name="Select bench Slot 3" />
+                                AutomationProperties.Name="Switch to Slot 3" />
                     </UniformGrid>
                 </StackPanel>
                 <TextBlock Classes="label" Text="Live RAM" />
@@ -210,7 +210,7 @@
                            IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <Expander Name="LiveLimiterPanel" Header="Hardcut / rev limiter" Theme="{StaticResource SidebarExpander}" IsVisible="{Binding HasVerifiedCatalogue}">
                     <StackPanel Spacing="8" IsEnabled="{Binding !IsReadOnly}">
-                        <TextBlock Classes="state" Text="Manual gearbox limits · RPM in steps of 32" TextWrapping="Wrap" />
+                        <TextBlock Classes="state" Text="{Binding LimiterGearboxText}" TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding LimiterGears}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:LimiterRpmRow">

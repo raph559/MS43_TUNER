@@ -2,24 +2,30 @@ using System.Buffers.Binary;
 
 namespace MS43Logger.Core.LiveTuning;
 
-/// <summary>How a firmware 0.5 map-switch build changes slots (byte 5 of the <c>H4SW</c> marker).</summary>
+/// <summary>How a three-slot build changes slots (byte 5 of the <c>H4SW</c> marker).</summary>
 public enum MapSwitchMode : byte
 {
     /// <summary>Key-on stationary brake and accelerator sequence (<c>--map-switch pedal</c>).</summary>
     Pedal = 0x01,
 
-    /// <summary>Steering-wheel cruise <c>+</c>/<c>-</c> buttons (default on <c>--version 0.5</c>).</summary>
+    /// <summary>Steering-wheel cruise <c>+</c>/<c>-</c> buttons (the default).</summary>
     Live = 0x02,
 
-    /// <summary>Steering-wheel controls plus stopped-engine diagnostic selector <c>6D 0D</c> (<c>--bench-select</c>).</summary>
+    /// <summary>Steering-wheel controls plus stopped-engine diagnostic selector <c>6D 0D</c> (<c>--bench-select</c>, up to firmware 0.6.5).</summary>
     Bench = 0x82,
 }
 
-/// <summary>Detected firmware 0.5 three-slot map-switch layout (<c>H4SW</c>).</summary>
-public sealed record MapSwitchInfo(int Layout, MapSwitchMode Mode, int SlotAddress)
+/// <summary>The three-slot map switch of an ECU or a bin (<c>H4SW</c>): where its slots are, and how they are changed.</summary>
+public sealed record MapSwitchInfo(SlotLayout Slots, MapSwitchMode Mode, int SlotAddress)
 {
-    /// <summary>Whether the ECU accepts diagnostic slot selection (<c>6D 0D</c>, isolated bench build only).</summary>
-    public bool SupportsBenchSelect => Mode == MapSwitchMode.Bench;
+    /// <summary>
+    /// Whether the app may change the slot (<c>6D 0D</c>): every build from firmware 0.7 on, with the engine stopped or running;
+    /// before it, isolated bench builds only, with the engine stopped.
+    /// </summary>
+    public bool SupportsSelect => Slots.IsComplete || IsBench;
+
+    /// <summary>An isolated bench build, whose selector only works with the engine stopped.</summary>
+    public bool IsBench => Mode == MapSwitchMode.Bench;
 
     /// <summary>Short user-facing description of the build's switch control.</summary>
     public string ModeLabel => Mode switch
@@ -29,16 +35,18 @@ public sealed record MapSwitchInfo(int Layout, MapSwitchMode Mode, int SlotAddre
         MapSwitchMode.Bench => "bench switch",
         _ => "map switch",
     };
+
+    /// <summary>The 8-byte marker this build carries twice.</summary>
+    public byte[] Marker() => OverlayMapSwitch.Marker(Slots, Mode);
 }
 
 /// <summary>
-/// Three-slot map-switch layout of firmware 0.5 and later (<c>H4SW</c> layout 1, integrating HRT Performance R1.2): marker
-/// detection, active slot reading, per-slot flash address translation for the switched live tables (8 on 0.5, 10 from
-/// 0.6 on, with IDs 183 and 185), 3 switched settings groups and limiter hysteresis, and per-slot edit storage keys.
+/// The three-slot map switch of firmware 0.5 and later (<c>H4SW</c>, integrating HRT Performance R1.2): marker detection, the
+/// active slot, and the flashed values of a slot, from the ECU or a bin. Every address comes from the marker's
+/// <see cref="SlotLayout"/>.
 /// </summary>
 public static class OverlayMapSwitch
 {
-    public const int LayoutVersion = 1;
     public const int MinSlot = 1, MaxSlot = 3;
 
     /// <summary>Where the 8-byte <c>H4SW</c> extension marker sits in program space (0C:B554, file 0x4B554).</summary>
@@ -48,67 +56,12 @@ public static class OverlayMapSwitch
     /// <summary>Where the matching 8-byte calibration marker sits (0x71470).</summary>
     public const int CalibrationMarkerAddress = 0x071470;
 
-    /// <summary>The 14-byte RAM block starts at 0x041AB8 with the little-endian slot word (<c>A500</c>.. <c>A502</c>).</summary>
+    /// <summary>The switch's RAM block starts at 0x041AB8 with the little-endian slot word (<c>A500</c>.. <c>A502</c>).</summary>
     public const int SlotAddress = 0x041AB8;
     public const ushort SlotWordOffset = 0x9AB8;
     public const ushort SlotWordBase = 0xA500;
 
-    /// <summary>Calibration banks for Slots 2 and 3 (each 32 bytes: 24 group bytes + 8 extra scalar bytes).</summary>
-    public const int GroupsBase = 0x7132C;
-    public const int Slot2Bank = 0x71410;
-    public const int Slot3Bank = 0x71430;
-    public const int BankStride = 0x20;
-    public const int TablesStart = 0x71480;
-    public const int CalibrationEnd = 0x721A0;
-
-    /// <summary>Index of limiter hysteresis (<c>0x70BFF</c>) within the 8-byte <c>EXTRA</c> tail of each 32-byte bank.</summary>
-    private const int HysteresisBankOffset = 24 + 1;
-
     private static readonly byte[] Signature = "H4SW"u8.ToArray();
-
-    private sealed record SwitchedTableSpec(string Name, int Slot1Address, int Size, int? CatalogueIndex);
-
-    private static readonly SwitchedTableSpec[] TableSpecs =
-    [
-        new("iga_ron98", 0x77315, 320, 0),
-        new("iga_e85", 0x77494, 320, 44),
-        new("af_target", 0x7D69C, 192, 2),
-        new("af_e85", 0x7D75C, 192, 109),
-        new("cam_ex", 0x76278, 36, 14),
-        new("cam_in", 0x7636C, 36, 15),
-        new("iga_min_puc", 0x76FC9, 4, null),
-        new("ti_fac", 0x7D984, 16, null),
-        new("bc_mreq98", 0x7DAFC, 144, null),
-        new("bc_mreqE85", 0x7DB98, 144, null),
-        new("bc_pilot", 0x7D9AC, 192, null),
-        new("bc_fixpwm", 0x7D994, 24, 202),
-        new("n_sp_is", 0x7B674, 12, 127),
-        new("dri_n_sp_is", 0x79F74, 12, 183),
-        new("acin_n_sp_is", 0x7955E, 12, 129),
-        new("dri_acin_n_sp_is", 0x79F10, 12, 185),
-        new("n_min_puc", 0x77CA7, 6, null),
-        new("n_min_accin_puc", 0x77C9B, 6, null),
-    ];
-
-    private static readonly Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> SwitchedLiveTables = BuildLiveTableMap();
-
-    /// <summary>Canonical live catalogue indices of the switched tables (8 on firmware 0.5, 10 on 0.6 and 0.6.1, 11 on 0.6.5).</summary>
-    public static IReadOnlyCollection<int> SwitchedTableIndices => SwitchedLiveTables.Keys;
-
-    private static Dictionary<int, (int Slot1, int Slot2, int Slot3, int Size)> BuildLiveTableMap()
-    {
-        var map = new Dictionary<int, (int, int, int, int)>();
-        var pos = TablesStart;
-        foreach (var spec in TableSpecs)
-        {
-            if (spec.CatalogueIndex is { } index)
-                map[index] = (spec.Slot1Address, pos, pos + spec.Size, spec.Size);
-            pos += 2 * spec.Size;
-        }
-        if (pos != CalibrationEnd)
-            throw new InvalidOperationException($"Unexpected map-switch table end 0x{pos:X} (expected 0x{CalibrationEnd:X}).");
-        return map;
-    }
 
     /// <summary>Whether <paramref name="bytes"/> begins with the <c>H4SW</c> extension signature.</summary>
     public static bool HasSignature(ReadOnlySpan<byte> bytes) => bytes.Length >= 4 && bytes[..4].SequenceEqual(Signature);
@@ -116,19 +69,20 @@ public static class OverlayMapSwitch
     /// <summary>Parses an 8-byte <c>H4SW</c> marker; null when the signature, layout, mode or slot address is unsupported.</summary>
     public static MapSwitchInfo? ParseMarker(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < 8 || !HasSignature(bytes) || bytes[4] != LayoutVersion) return null;
+        if (bytes.Length < 8 || !HasSignature(bytes) || SlotLayout.For(bytes[4]) is not { } slots) return null;
         var mode = (MapSwitchMode)bytes[5];
         if (mode is not (MapSwitchMode.Pedal or MapSwitchMode.Live or MapSwitchMode.Bench)) return null;
         if (BinaryPrimitives.ReadUInt16LittleEndian(bytes[6..]) != SlotWordOffset) return null;
-        return new MapSwitchInfo(LayoutVersion, mode, SlotAddress);
+        return new MapSwitchInfo(slots, mode, SlotAddress);
     }
 
-    /// <summary>Encodes an 8-byte <c>H4SW</c> marker for <paramref name="mode"/>.</summary>
-    public static byte[] Marker(MapSwitchMode mode)
+    /// <summary>Encodes the 8-byte <c>H4SW</c> marker of a build.</summary>
+    public static byte[] Marker(SlotLayout slots, MapSwitchMode mode)
     {
+        ArgumentNullException.ThrowIfNull(slots);
         var bytes = new byte[8];
         Signature.CopyTo(bytes, 0);
-        bytes[4] = LayoutVersion;
+        bytes[4] = (byte)slots.Version;
         bytes[5] = (byte)mode;
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), SlotWordOffset);
         return bytes;
@@ -161,7 +115,7 @@ public static class OverlayMapSwitch
     /// <summary>Detects a valid, matching <c>H4SW</c> marker pair inside a 512 KiB bin image; null when absent or invalid.</summary>
     public static MapSwitchInfo? DetectInImage(ReadOnlySpan<byte> image)
     {
-        if (image.Length < CalibrationEnd) return null;
+        if (image.Length < 0x80000) return null;
         var program = image.Slice(ProgramMarkerFileOffset, 8);
         if (ParseMarker(program) is not { } parsed) return null;
         return program.SequenceEqual(image.Slice(CalibrationMarkerAddress, 8)) ? parsed : null;
@@ -196,142 +150,50 @@ public static class OverlayMapSwitch
             throw new ArgumentOutOfRangeException(nameof(slot), $"Map slot must be between {MinSlot} and {MaxSlot}.");
     }
 
-    /// <summary>Whether <paramref name="tableIndex"/> is one of the 3 switched feature groups (LC, NLS, RAL).</summary>
-    public static bool IsSwitchedGroup(int tableIndex) =>
-        tableIndex is OverlaySettings.LaunchControl or OverlaySettings.NoLiftShift or OverlaySettings.RollingAntiLag;
-
-    /// <summary>Whether <paramref name="tableIndex"/> has per-slot flash storage (switched live tables and three feature groups).</summary>
-    public static bool IsSwitched(int tableIndex) => SwitchedLiveTables.ContainsKey(tableIndex) || IsSwitchedGroup(tableIndex);
-
-    /// <summary>Whether byte <paramref name="groupOffset"/> (0..23 across LC/NLS/RAL) stays shared across all 3 slots.</summary>
-    public static bool IsSharedGroupOffset(int groupOffset) => groupOffset is 1 or 2 or 16 or 17 or 18 or 21 or 22 or 23;
-
-    /// <summary>Effective calibration address of a switched live table in <paramref name="slot"/>, or null for non-switched tables.</summary>
-    public static int? TableAddress(int tableIndex, int slot)
-    {
-        ValidateSlot(slot);
-        if (!SwitchedLiveTables.TryGetValue(tableIndex, out var addresses)) return null;
-        return slot switch { 1 => addresses.Slot1, 2 => addresses.Slot2, _ => addresses.Slot3 };
-    }
-
-    /// <summary>Effective calibration address of byte <paramref name="byteOffset"/> (0..7) in group 124..126 for <paramref name="slot"/>.</summary>
-    public static int EffectiveGroupByteAddress(int groupTableIndex, int byteOffset, int slot)
-    {
-        ValidateSlot(slot);
-        if (!IsSwitchedGroup(groupTableIndex) || byteOffset is < 0 or >= 8)
-            throw new ArgumentOutOfRangeException(nameof(groupTableIndex));
-        var offset = (groupTableIndex - OverlaySettings.LaunchControl) * 8 + byteOffset;
-        if (slot == 1 || IsSharedGroupOffset(offset)) return GroupsBase + offset;
-        return BankAddress(slot) + offset;
-    }
-
-    /// <summary>Calibration address of the hardcut return hysteresis byte in <paramref name="slot"/>.</summary>
-    public static int LimiterHysteresisAddress(int slot)
-    {
-        ValidateSlot(slot);
-        return slot == 1 ? LimiterInBin.HysteresisAt : BankAddress(slot) + HysteresisBankOffset;
-    }
-
-    public static int BankAddress(int slot)
-    {
-        ValidateSlot(slot);
-        return slot switch
-        {
-            2 => Slot2Bank,
-            3 => Slot3Bank,
-            _ => throw new ArgumentOutOfRangeException(nameof(slot), "Slot 1 uses donor calibration addresses."),
-        };
-    }
-
     /// <summary>Reads every catalogue entry's flashed baseline for <paramref name="slot"/> from the ECU.</summary>
-    public static byte[][] ReadAllFlash(IDs2Line line, IReadOnlyList<OverlayMap> maps, int slot)
+    public static byte[][] ReadAllFlash(IDs2Line line, IReadOnlyList<OverlayMap> maps, MapSwitchInfo info, int slot)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(maps);
+        ArgumentNullException.ThrowIfNull(info);
         ValidateSlot(slot);
-
-        byte[]? baseGroups = null;
-        byte[]? slotGroups = null;
-        if (slot > 1)
-        {
-            baseGroups = line.Read(GroupsBase, 24);
-            slotGroups = line.Read(BankAddress(slot), 24);
-        }
-
+        var reader = new GroupReader(line);
         var flash = new byte[maps.Count][];
         for (var i = 0; i < maps.Count; i++)
-        {
-            var map = maps[i];
-            if (OverlayZones.IsZone(i))
-            {
-                flash[i] = flash[OverlayZones.VeOf(i)].AsSpan(0, map.Bytes).ToArray();
-            }
-            else if (slot > 1 && IsSwitchedGroup(i))
-            {
-                flash[i] = AssembleGroup(i, baseGroups!, slotGroups!);
-            }
-            else if (TableAddress(i, slot) is { } address)
-            {
-                flash[i] = line.Read(address, map.Bytes);
-            }
-            else
-            {
-                flash[i] = line.Read(map.Address, map.Bytes);
-            }
-        }
+            flash[i] = OverlayZones.IsZone(i)
+                ? flash[OverlayZones.VeOf(i)].AsSpan(0, maps[i].Bytes).ToArray()
+                : reader.Read(maps[i], info.Slots, slot);
         return flash;
     }
 
-    /// <summary>Re-reads only the switched tables and feature groups for <paramref name="slot"/> into <paramref name="flash"/>.</summary>
-    public static void RefreshSwitchedFlash(IDs2Line line, IReadOnlyList<OverlayMap> maps, byte[][] flash, int slot)
+    /// <summary>Re-reads only what the slots have of their own for <paramref name="slot"/> into <paramref name="flash"/>.</summary>
+    public static void RefreshSwitchedFlash(IDs2Line line, IReadOnlyList<OverlayMap> maps, byte[][] flash, MapSwitchInfo info, int slot)
     {
         ArgumentNullException.ThrowIfNull(line);
         ArgumentNullException.ThrowIfNull(maps);
         ArgumentNullException.ThrowIfNull(flash);
+        ArgumentNullException.ThrowIfNull(info);
         ValidateSlot(slot);
-
-        var baseGroups = line.Read(GroupsBase, 24);
-        var slotGroups = slot > 1 ? line.Read(BankAddress(slot), 24) : null;
-
-        foreach (var (index, addresses) in SwitchedLiveTables)
-        {
-            if (index >= maps.Count) continue;
-            var address = slot switch { 1 => addresses.Slot1, 2 => addresses.Slot2, _ => addresses.Slot3 };
-            flash[index] = line.Read(address, maps[index].Bytes);
-        }
-        for (var id = OverlaySettings.LaunchControl; id <= OverlaySettings.RollingAntiLag; id++)
-        {
-            if (id >= maps.Count) continue;
-            flash[id] = slot == 1
-                ? baseGroups.AsSpan((id - OverlaySettings.LaunchControl) * 8, 8).ToArray()
-                : AssembleGroup(id, baseGroups, slotGroups!);
-        }
+        var reader = new GroupReader(line);
+        foreach (var map in maps.Where(info.Slots.IsSwitched)) flash[map.Index] = reader.Read(map, info.Slots, slot);
     }
 
-    /// <summary>Reads the flashed limiter baseline for <paramref name="slot"/> from the ECU.</summary>
-    public static LimiterSettings ReadLimiterFlash(IDs2Line line, int slot)
+    /// <summary>Reads the flashed limiter of <paramref name="slot"/> from the ECU: the soft limits of its gearbox, the hysteresis and the cut.</summary>
+    public static LimiterSettings ReadLimiterFlash(IDs2Line line, MapSwitchInfo? info, int slot, bool automatic)
     {
         ArgumentNullException.ThrowIfNull(line);
-        ValidateSlot(slot);
-        return LimiterSettings.Read([.. line.Read(LimiterInBin.GearsAt, 6), line.Read(LimiterHysteresisAddress(slot), 1)[0], line.Read(LimiterInBin.ModeAt, 1)[0]]);
+        var place = LimiterInBin.PlaceOf(info?.Slots, slot, automatic);
+        return LimiterSettings.Read([.. line.Read(place.Gears, 6), line.Read(place.Hysteresis, 1)[0], line.Read(place.Mode, 1)[0]]);
     }
 
-    /// <summary>Reads a catalogue entry's effective bytes for <paramref name="slot"/> from a 512 KiB bin image.</summary>
-    public static byte[] ReadFromImage(ReadOnlySpan<byte> image, OverlayMap map, int slot)
+    /// <summary>Reads a catalogue entry's bytes for <paramref name="slot"/> from a 512 KiB bin image whose switch is <paramref name="info"/>.</summary>
+    public static byte[] ReadFromImage(ReadOnlySpan<byte> image, OverlayMap map, MapSwitchInfo? info, int slot)
     {
-        ValidateSlot(slot);
-        if (slot > 1 && IsSwitchedGroup(map.Index))
-            return AssembleGroup(map.Index, image.Slice(GroupsBase, 24), image.Slice(BankAddress(slot), 24));
-        if (TableAddress(map.Index, slot) is { } address)
-            return image.Slice(address, map.Bytes).ToArray();
-        return image.Slice(map.Address & 0x7FFFF, map.Bytes).ToArray();
-    }
-
-    /// <summary>Reads the flashed limiter settings for <paramref name="slot"/> from a 512 KiB bin image.</summary>
-    public static LimiterSettings ReadLimiterFromImage(ReadOnlySpan<byte> image, int slot)
-    {
-        ValidateSlot(slot);
-        return new LimiterSettings(image.Slice(LimiterInBin.GearsAt, 6).ToArray(), image[LimiterHysteresisAddress(slot)], image[LimiterInBin.ModeAt] != 0, false);
+        ArgumentNullException.ThrowIfNull(map);
+        if (info is null) return image.Slice(map.Address & 0x7FFFF, map.Bytes).ToArray();
+        var bytes = new byte[map.Bytes];
+        foreach (var (address, offset, count) in info.Slots.Runs(map, slot)) image.Slice(address, count).CopyTo(bytes.AsSpan(offset));
+        return bytes;
     }
 
     /// <summary>
@@ -340,21 +202,44 @@ public static class OverlayMapSwitch
     /// </summary>
     public static string KeepKey(OverlayMap map, byte[] flash, MapSwitchInfo? mapSwitch, int slot)
     {
+        ArgumentNullException.ThrowIfNull(map);
         var hash = LiveEditStore.FlashKey([flash]);
-        return mapSwitch is not null && slot > 1 && IsSwitched(map.Index)
+        return mapSwitch is not null && slot > 1 && mapSwitch.Slots.IsSwitched(map)
             ? $"{map.Key}:slot{slot}:{hash}"
             : $"{map.Key}:{hash}";
     }
 
-    private static byte[] AssembleGroup(int groupTableIndex, ReadOnlySpan<byte> baseGroups, ReadOnlySpan<byte> slotGroups)
+    /// <summary>
+    /// Reads maps from the ECU, each as the runs its slot needs. The eight-byte settings groups come from the few blocks that
+    /// hold them, each read once: a request per byte run would take most of a second on the slow line.
+    /// </summary>
+    private sealed class GroupReader(IDs2Line line)
     {
-        var result = new byte[8];
-        var start = (groupTableIndex - OverlaySettings.LaunchControl) * 8;
-        for (var i = 0; i < 8; i++)
+        private const int Block = 0x20;
+        private readonly Dictionary<int, byte[]> _blocks = new();
+
+        public byte[] Read(OverlayMap map, SlotLayout slots, int slot)
         {
-            var offset = start + i;
-            result[i] = IsSharedGroupOffset(offset) ? baseGroups[offset] : slotGroups[offset];
+            var bytes = new byte[map.Bytes];
+            foreach (var (address, offset, count) in slots.Runs(map, slot))
+            {
+                if (map.ScalarGroup is null && !map.Reserved)
+                {
+                    line.Read(address, count).CopyTo(bytes, offset);
+                    continue;
+                }
+
+                for (var i = 0; i < count; i++) bytes[offset + i] = ByteAt(address + i);
+            }
+
+            return bytes;
         }
-        return result;
+
+        private byte ByteAt(int address)
+        {
+            var start = address / Block * Block;
+            if (!_blocks.TryGetValue(start, out var block)) _blocks[start] = block = line.Read(start, Block);
+            return block[address - start];
+        }
     }
 }

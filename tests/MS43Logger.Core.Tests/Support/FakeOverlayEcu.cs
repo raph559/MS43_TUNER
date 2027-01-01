@@ -51,12 +51,17 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public static FakeOverlayEcu MapSwitchFw065(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1) =>
         WithMapSwitch(image, mode, initialSlot, OverlayCatalogue.MapsFw065, 4, OverlayLayout.V114);
 
+    /// <summary>Firmware 0.7 with three-slot map switch (<c>H4SW</c> layout 2): every setting per slot, the slot changed from the app.</summary>
+    public static FakeOverlayEcu MapSwitchFw07(byte[] image, MapSwitchMode mode = MapSwitchMode.Live, int initialSlot = 1, bool automatic = false) =>
+        WithMapSwitch(image, mode, initialSlot, OverlayCatalogue.MapsFw07, 5, OverlayLayout.V115, SlotLayout.V2, automatic);
+
     private static FakeOverlayEcu WithMapSwitch(byte[] image, MapSwitchMode mode, int initialSlot, IReadOnlyList<OverlayMap> maps, int minor,
-        OverlayLayout layout)
+        OverlayLayout layout, SlotLayout? slots = null, bool automatic = false)
     {
         OverlayMapSwitch.ValidateSlot(initialSlot);
+        slots ??= SlotLayout.V1;
         OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
-        var marker = OverlayMapSwitch.Marker(mode);
+        var marker = OverlayMapSwitch.Marker(slots, mode);
         marker.CopyTo(image, OverlayMapSwitch.ProgramMarkerFileOffset);
         marker.CopyTo(image, OverlayMapSwitch.CalibrationMarkerAddress);
         var ecu = new FakeOverlayEcu(image, maps)
@@ -66,49 +71,47 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
             Layout = layout,
             HeaderCodeStart = 0xB55C,
             SwitchMode = mode,
+            Slots = slots,
+            Automatic = automatic,
             SlotWord = OverlayMapSwitch.EncodeSlot(initialSlot),
         };
         ecu.ReloadLimiterForSlot();
         return ecu;
     }
 
-    /// <summary>A 512 KiB firmware 0.5 / 0.6 map-switch image with optional distinct Slot 2/3 values.</summary>
-    public static byte[] MapSwitchImage(MapSwitchMode mode = MapSwitchMode.Live, int seed = 0, bool distinctBanks = true)
+    /// <summary>A 512 KiB map-switch image with optional distinct Slot 2/3 values, for layout 1 unless <paramref name="slots"/> says otherwise.</summary>
+    public static byte[] MapSwitchImage(MapSwitchMode mode = MapSwitchMode.Live, int seed = 0, bool distinctBanks = true, SlotLayout? slots = null)
     {
+        slots ??= SlotLayout.V1;
         var image = CurrentImage(seed);
         OverlayV104Settings.Defaults.CopyTo(image, OverlayCatalogue.CalibrationDefaults);
-        var marker = OverlayMapSwitch.Marker(mode);
+        Array.Fill(image, (byte)210, LimiterInBin.AutomaticGearsAt, 6);
+        var marker = OverlayMapSwitch.Marker(slots, mode);
         marker.CopyTo(image, OverlayMapSwitch.ProgramMarkerFileOffset);
         marker.CopyTo(image, OverlayMapSwitch.CalibrationMarkerAddress);
-        // Copy Slot 1 tables and scalar banks into Slots 2 and 3, optionally tagging each slot distinctly.
-        foreach (var index in OverlayMapSwitch.SwitchedTableIndices)
-        {
-            var map = OverlayCatalogue.MapsFw065[index];
-            var slot1 = image.AsSpan(map.Address & 0x7FFFF, map.Bytes);
-            var slot2Addr = OverlayMapSwitch.TableAddress(index, 2)!.Value;
-            var slot3Addr = OverlayMapSwitch.TableAddress(index, 3)!.Value;
-            slot1.CopyTo(image.AsSpan(slot2Addr, map.Bytes));
-            slot1.CopyTo(image.AsSpan(slot3Addr, map.Bytes));
-            if (distinctBanks)
+        // Copy Slot 1's values into Slots 2 and 3 as the builder does, optionally tagging each slot distinctly.
+        foreach (var map in OverlayCatalogue.MapsFw07.Where(map => map.ScalarGroup is not null))
+            foreach (var slot in new[] { 2, 3 })
+                foreach (var (address, offset, count) in slots.Runs(map, slot))
+                    image.AsSpan(map.Address + offset, count).CopyTo(image.AsSpan(address));
+        foreach (var item in slots.Items)
+            foreach (var slot in new[] { 2, 3 })
             {
-                image[slot2Addr] = (byte)(image[slot2Addr] ^ 0x11);
-                image[slot3Addr] = (byte)(image[slot3Addr] ^ 0x22);
+                image.AsSpan(item.Slot1, item.Bytes).CopyTo(image.AsSpan(item.At(slot)));
+                if (distinctBanks && item.Bytes > 6) image[item.At(slot)] ^= (byte)(0x11 * (slot - 1));
             }
-        }
-        image.AsSpan(OverlayMapSwitch.GroupsBase, 24).CopyTo(image.AsSpan(OverlayMapSwitch.Slot2Bank, 24));
-        image.AsSpan(OverlayMapSwitch.GroupsBase, 24).CopyTo(image.AsSpan(OverlayMapSwitch.Slot3Bank, 24));
-        image[OverlayMapSwitch.LimiterHysteresisAddress(2)] = distinctBanks ? (byte)(image[LimiterInBin.HysteresisAt] + 1) : image[LimiterInBin.HysteresisAt];
-        image[OverlayMapSwitch.LimiterHysteresisAddress(3)] = distinctBanks ? (byte)(image[LimiterInBin.HysteresisAt] + 2) : image[LimiterInBin.HysteresisAt];
-        if (distinctBanks)
-        {
-            // Keep activation modes valid (0..2) while differentiating per-slot LC/NLS/RAL scalars.
-            image[OverlayMapSwitch.Slot2Bank + 3] = 180;
-            image[OverlayMapSwitch.Slot3Bank + 3] = 190;
-            image[OverlayMapSwitch.Slot2Bank + 11] = 10;
-            image[OverlayMapSwitch.Slot3Bank + 11] = 12;
-            image[OverlayMapSwitch.Slot2Bank + 19] = 40;
-            image[OverlayMapSwitch.Slot3Bank + 19] = 44;
-        }
+        if (!distinctBanks) return image;
+        // Single values that stay valid: hysteresis, then an LC, an NLS and a RAL setting; on layout 2 the limits, the cut, pops and the blip.
+        foreach (var (address, two, three) in new (int, byte, byte)[]
+            { (LimiterInBin.HysteresisAt, 3, 4), (0x7132F, 180, 190), (0x71337, 10, 12), (0x7133F, 40, 44) })
+            (image[slots.Address(address, 2)], image[slots.Address(address, 3)]) = (two, three);
+        if (!slots.IsComplete) return image;
+        foreach (var (address, two, three) in new (int, byte, byte)[]
+            { (0x7132D, 20, 25), (0x71351, 20, 30), (0x71359, 2, 3), (0x71362, 40, 50), (0x70A10, 128, 255), (LimiterInBin.ModeAt, 1, 0) })
+            (image[slots.Address(address, 2)], image[slots.Address(address, 3)]) = (two, three);
+        foreach (var gears in new[] { LimiterInBin.GearsAt, LimiterInBin.AutomaticGearsAt })
+            for (var gear = 0; gear < 6; gear++)
+                (image[slots.Address(gears, 2) + gear], image[slots.Address(gears, 3) + gear]) = ((byte)(image[gears] - 10), (byte)(image[gears] - 20));
         return image;
     }
 
@@ -142,6 +145,16 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
     public ushort HeaderCodeStart { get; set; } = 0xB554;
     public ushort? HeaderMagic { get; set; }
     public MapSwitchMode? SwitchMode { get; set; }
+    public SlotLayout Slots { get; init; } = SlotLayout.V1;
+
+    /// <summary>An automatic gearbox answers on the CAN bus: FD9C bit 0 is set, and firmware 0.7's limiter takes its limits.</summary>
+    public bool Automatic { get; init; }
+
+    /// <summary>What firmware 0.7 would refuse the next slot changes with (the pedal, a launch, another fuel); null takes them.</summary>
+    public OverlayReason? RefuseSlot { get; set; }
+
+    /// <summary>Firmware 0.7 after a slot change under a pressed pedal: the pedal tables still follow the slot before.</summary>
+    public bool PedalFollowsOldSlot { get; set; }
     public byte[]? ProgramMarkerOverride { get; set; }
     public byte[]? CalibrationMarkerOverride { get; set; }
     public ushort SlotWord { get; set; } = OverlayMapSwitch.SlotWordBase;
@@ -229,8 +242,8 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
 
     private void ReloadLimiterForSlot()
     {
-        var hysteresis = SwitchMode is not null ? flash[OverlayMapSwitch.LimiterHysteresisAddress(ActiveSlot)] : flash[LimiterInBin.HysteresisAt];
-        Limiter = new(flash.AsSpan(LimiterInBin.GearsAt, 6).ToArray(), hysteresis, flash[LimiterInBin.ModeAt] != 0, false);
+        var place = LimiterInBin.PlaceOf(SwitchMode is null ? null : Slots, ActiveSlot, Automatic && HeaderVersion == 11 && Minor >= 5);
+        Limiter = new(flash.AsSpan(place.Gears, 6).ToArray(), flash[place.Hysteresis], flash[place.Mode] != 0, false);
     }
 
     public byte[] Read(int address, int count)
@@ -241,15 +254,16 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
             (byte)(m.Address % 0x4000), (byte)(m.Address % 0x4000 >> 8), (byte)m.Bytes, (byte)(m.Bytes >> 8), (byte)(m.ScalarGroup is null ? m.Flags : ScalarFlagsOverride ?? m.Flags), 0 }).ToArray();
         if (HasOverlay && address >= OverlayContract.HeaderAddress && address < OverlayContract.HeaderAddress + 16) return header.AsSpan(address - OverlayContract.HeaderAddress, count).ToArray();
         if (HasOverlay && SwitchMode is { } swMode && address >= OverlayMapSwitch.ProgramMarkerAddress && address < OverlayMapSwitch.ProgramMarkerAddress + 8)
-            return (ProgramMarkerOverride ?? OverlayMapSwitch.Marker(swMode)).AsSpan(address - OverlayMapSwitch.ProgramMarkerAddress, count).ToArray();
+            return (ProgramMarkerOverride ?? OverlayMapSwitch.Marker(Slots, swMode)).AsSpan(address - OverlayMapSwitch.ProgramMarkerAddress, count).ToArray();
         if (HasOverlay && SwitchMode is { } calMode && address >= OverlayMapSwitch.CalibrationMarkerAddress && address < OverlayMapSwitch.CalibrationMarkerAddress + 8)
-            return (CalibrationMarkerOverride ?? OverlayMapSwitch.Marker(calMode)).AsSpan(address - OverlayMapSwitch.CalibrationMarkerAddress, count).ToArray();
+            return (CalibrationMarkerOverride ?? OverlayMapSwitch.Marker(Slots, calMode)).AsSpan(address - OverlayMapSwitch.CalibrationMarkerAddress, count).ToArray();
         if (SwitchMode is not null && address == OverlayMapSwitch.SlotAddress && count == 2)
         {
             var slotBytes = new byte[2];
             BinaryPrimitives.WriteUInt16LittleEndian(slotBytes, SlotWord);
             return slotBytes;
         }
+        if (address == 0xFD9C) return [(byte)(Automatic ? 1 : 0), .. new byte[count - 1]];
         if (address >= 0xCC800 && address < 0xCC800 + list.Length) return list.AsSpan(address - 0xCC800, count).ToArray();
         if (address == OverlayMemory.LimiterAddress) return WireLimiter().AsSpan(0, count).ToArray();
         if (address >= Layout.PoolAAddress && address < Layout.PoolAAddress + Layout.PoolAStorageEnd)
@@ -332,9 +346,10 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
         {
             case 1:
                 if (RefuseLoad is { } refused && refused.Table == id) return Refuse((byte)refused.Reason);
+                if (PedalFollowsOldSlot && id is 136 or 137 or 189 or 190) return Refuse((byte)OverlayReason.Busy);
                 var offset = U16(p, 11);
-                var source = SwitchMode is not null
-                    ? OverlayMapSwitch.ReadFromImage(flash, Maps[id], ActiveSlot)
+                var source = SwitchMode is { } mode
+                    ? OverlayMapSwitch.ReadFromImage(flash, Maps[id], new MapSwitchInfo(Slots, mode, OverlayMapSwitch.SlotAddress), ActiveSlot)
                     : Read(Maps[id].Address, Maps[id].Bytes);
                 source.CopyTo(Copies, offset);
                 var slot = p[13] == 255
@@ -366,6 +381,11 @@ internal sealed class FakeOverlayEcu(byte[] flash, IReadOnlyList<OverlayMap>? ca
                 var targetSlot = p[10];
                 if (Running || targetSlot is < 1 or > 3 || !SwitchSlotOnCar(targetSlot)) return Refuse(7);
                 return Frame([0xA0, targetSlot]);
+            case 13 when SwitchMode is not null && Slots.IsComplete:
+                if (p.Length != 11) return RefuseB0(1);
+                if (p[10] is < 1 or > 3 || p[10] == ActiveSlot) return Refuse(4);
+                if (RefuseSlot is { } held) return Refuse((byte)held);
+                return SwitchSlotOnCar(p[10]) ? Frame([0xA0, p[10]]) : Refuse(7);
             default: return Refuse(2);
         }
         Revision++;

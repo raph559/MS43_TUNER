@@ -101,7 +101,6 @@ public static class BinComparer
         var readerA = new CalibrationReader(xdf, a);
         var readerB = new CalibrationReader(xdf, b);
         // Each side names a trigger as its own overlay reads it (the current overlay's LC/NLS/RAL triggers).
-        var (versionA, versionB) = (LiveTuning.OverlayProtocol.IsCurrent(a.Bytes), LiveTuning.OverlayProtocol.IsCurrent(b.Bytes));
         var items = new List<ItemDifference>();
 
         foreach (var table in xdf.Tables)
@@ -122,7 +121,7 @@ public static class BinComparer
                 var valueB = readerB.ReadConstant(constant);
                 var delta = valueA.Physical - valueB.Physical;
                 items.Add(new ItemDifference(constant, catalog.Kind(constant), Category(xdf, constant), 1, 1,
-                    double.IsFinite(delta) ? delta : null, Show(catalog, constant, valueA, versionA), Show(catalog, constant, valueB, versionB), Array.Empty<AxisDifference>()));
+                    double.IsFinite(delta) ? delta : null, Show(catalog, constant, valueA, a), Show(catalog, constant, valueB, b), Array.Empty<AxisDifference>()));
             }
         }
 
@@ -271,9 +270,9 @@ public static class BinComparer
         item.CategoryIds.Select(id => xdf.Categories.TryGetValue(id, out var name) ? name : null).OfType<string>().FirstOrDefault()
         ?? XdfCatalog.OtherCategory;
 
-    private static string Show(XdfCatalog catalog, XdfConstant constant, ConstantValue value, bool currentOverlay)
+    private static string Show(XdfCatalog catalog, XdfConstant constant, ConstantValue value, BinImage image)
     {
-        if (catalog.Choices(constant, currentOverlay) is { } choices && choices.FirstOrDefault(choice => choice.Value == value.Raw) is { Label: { } label })
+        if (catalog.Choices(constant, image.Bytes) is { } choices && choices.FirstOrDefault(choice => choice.Value == value.Raw) is { Label: { } label })
         {
             return label;
         }

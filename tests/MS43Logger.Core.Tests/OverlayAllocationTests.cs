@@ -46,7 +46,7 @@ public sealed class OverlayAllocationTests
     public void MoreThanTwentySmallMapsCanBeLoadedWithoutASeparateCountLimit()
     {
         var ecu = Ecu(); var client = new OverlayClient(ecu); var detection = client.Detect(); var count = 0;
-        foreach (var map in OverlayCatalogue.Maps.OrderBy(m => m.Bytes).ThenBy(m => m.Index))
+        foreach (var map in OverlayCatalogue.Maps.Where(m => !m.Reserved).OrderBy(m => m.Bytes).ThenBy(m => m.Index))
         {
             var status = client.Status();
             if (OverlayMemory.Place(map.Index, status) is null) continue;
@@ -54,7 +54,7 @@ public sealed class OverlayAllocationTests
         }
         Assert.True(count > 20, $"{count} maps");
         Assert.InRange(client.Status().FreeBytes, 0, 896);
-        foreach (var map in OverlayCatalogue.Maps) Assert.Null(OverlayMemory.Place(map.Index, client.Status()) is { } p
+        foreach (var map in OverlayCatalogue.Maps.Where(m => !m.Reserved)) Assert.Null(OverlayMemory.Place(map.Index, client.Status()) is { } p
             && client.Status().Tables[map.Index].State == OverlayState.Free ? p : null);
     }
 

@@ -32,6 +32,18 @@ public enum OverlayReason : byte
     EditLimit,
     Session,
     Revision,
+
+    /// <summary>Slot change, from firmware 0.7 on: the pedal is at or above the switch threshold.</summary>
+    Pedal,
+
+    /// <summary>
+    /// From firmware 0.7 on. Slot change: a slot menu, cruise control, a launch feature, pops, a blip or a rev cut is active.
+    /// Load of a pedal table: the pedal still follows the slot before.
+    /// </summary>
+    Busy,
+
+    /// <summary>Slot change, from firmware 0.7 on: the other slot is for another fuel and the engine turns.</summary>
+    Fuel,
 }
 
 /// <summary>One map's state, place in the copy area, and CRC-32 of its last verified complete content.</summary>
@@ -58,8 +70,8 @@ public sealed record OverlayScalar(string Key, string Label, int Offset, Overlay
 public sealed record OverlayScalarGroup(string Title, IReadOnlyList<OverlayScalar> Fields, string? Note = null);
 
 /// <summary>
-/// A live map's index, key, group, flash address and size. Reserved entry 139 preserves catalogue IDs;
-/// the app never shows or sends it.
+/// A live map's index, key, group, flash address and size. Entry 139 is reserved up to firmware 0.6.5 and only preserves
+/// catalogue IDs there: the app never shows or sends it.
 /// </summary>
 public sealed record OverlayMap(int Index, string Key, string Group, int Address, int Bytes, bool RicherOnly,
     OverlayScalarGroup? ScalarGroup = null, int ElementBits = 8, bool Reserved = false)

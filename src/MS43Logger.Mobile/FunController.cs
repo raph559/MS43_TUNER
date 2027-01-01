@@ -120,12 +120,13 @@ public sealed class FunController
 
     public int ActiveSlot => _session?.ActiveSlot ?? 1;
 
-    public bool CanShowBenchSlots => MapSwitch is { SupportsBenchSelect: true };
+    /// <summary>The ECU takes a slot change from the app.</summary>
+    public bool OffersSlots => MapSwitch is { SupportsSelect: true };
 
-    public bool CanSelectBenchSlot => CanShowBenchSlots && IsLive
-        && Status is { Running: false } status
-        && status.Tables.All(entry => entry.State == OverlayState.Free)
-        && status.Limiter is not { Confirmed: true };
+    /// <summary>Nothing on this side stands in the way of one now; the ECU still has the last word.</summary>
+    public bool CanSelectSlot => IsLive && SlotChange.CanSelect(MapSwitch, Status);
+
+    public string SlotHint => SlotChange.Hint(MapSwitch, Status);
 
     public string SlotText => MapSwitch is { } mapSwitch ? $"Slot {ActiveSlot} of 3 · {mapSwitch.ModeLabel}" : string.Empty;
 
@@ -209,6 +210,10 @@ public sealed class FunController
     public bool HasUnsent(string key) => _page is not null && _flash is { } flash && _session is { } session
         && Groups(key).Any(map => !PageCopy(map).AsSpan().SequenceEqual(
             session.SentCopy(map.Index) is { } sent && session.Intent(map.Index) != MapIntent.None ? sent : flash[map.Index]));
+
+    /// <summary>"Slot 2" for a feature the slots have of their own, "Shared" for one they share; empty without a map switch.</summary>
+    public string SlotScopeOf(string key) => MapSwitch is not { } mapSwitch ? string.Empty
+        : key == FunFeatures.Hardcut || Groups(key).Any(mapSwitch.Slots.IsSwitched) ? $"Slot {ActiveSlot}" : "Shared";
 
     /// <summary>"LIVE", "Sent, off" or "As flashed", with "unsent changes" when the page differs.</summary>
     public string StateText(string key)
@@ -449,6 +454,9 @@ public sealed class FunController
 
     public bool LimiterEnabled { get; set; }
 
+    /// <summary>The live limiter holds the limits of an automatic gearbox (firmware 0.7 on).</summary>
+    public bool LimiterIsAutomatic => _session?.Detection?.Automatic == true;
+
     public string LimiterState
     {
         get
@@ -487,12 +495,12 @@ public sealed class FunController
         Raise();
     }
 
-    /// <summary>Selects calibration <paramref name="slot"/> (1..3) via <c>6D 0D</c> on isolated bench builds (<c>H4SW</c> mode <c>0x82</c>).</summary>
+    /// <summary>Asks the ECU to run slot 1, 2 or 3; true when it took it.</summary>
     public async Task<bool> SelectSlotAsync(int slot)
     {
-        if (_session is not { } session || !IsLive || !CanShowBenchSlots)
+        if (_session is not { } session || !IsLive || !OffersSlots)
         {
-            Problem = "Diagnostic slot selection is available only on isolated bench builds.";
+            Problem = "This ECU's firmware does not let the app change the slot.";
             Raise();
             return false;
         }
@@ -500,7 +508,7 @@ public sealed class FunController
         string? failure = null;
         try
         {
-            if (await session.SelectSlotAsync(slot) is { } reason) failure = $"The ECU refused: {Describe(reason)}.";
+            if (await session.SelectSlotAsync(slot) is not null) _shownProblem = failure = session.Problem;
             SyncPageIfSlotChanged();
         }
         catch (TimeoutException) { failure = "The ECU did not answer. Try again."; }
@@ -695,7 +703,7 @@ public sealed class FunController
         var value = page.Image.Bytes[map.Address & 0x7FFFF];
         if (key is FunFeatures.Pops or FunFeatures.Blip && OverlayTriggers.Pops.FirstOrDefault(t => t.Value == value) is { Short: { } named })
             return named;
-        if (OverlayTriggers.For(index).FirstOrDefault(t => t.Value == value) is { Short: { } trigger }) return trigger;
+        if (OverlayTriggers.For(index, OverlayProtocol.HasLaunchContact(page.Image.Bytes)).FirstOrDefault(t => t.Value == value) is { Short: { } trigger }) return trigger;
         return value switch { 0 => "Off", 1 => "On", 2 => "Cruise", _ => value.ToString() };
     }
 
@@ -704,17 +712,5 @@ public sealed class FunController
     private static bool SameFlash(IReadOnlyList<byte[]> a, IReadOnlyList<byte[]> b) =>
         a.Count == b.Count && a.Zip(b).All(pair => pair.First.AsSpan().SequenceEqual(pair.Second));
 
-    public static string Describe(OverlayReason reason) => reason switch
-    {
-        OverlayReason.NotRunning => "the engine is not running",
-        OverlayReason.TableOn => "the map is on",
-        OverlayReason.NotLoaded => "the map is not in the ECU",
-        OverlayReason.Integrity => "the complete table did not match its expected content (readback or CRC-32 failed)",
-        OverlayReason.Leaner => "a λ cell is leaner than flashed",
-        OverlayReason.EditLimit => "a cell exceeds the firmware's limit relative to flashed values",
-        OverlayReason.Session => "the ECU's editing session changed; reconnect before sending another edit",
-        OverlayReason.Revision => "the ECU has a different map revision; refresh before sending another edit",
-        OverlayReason.Overlap or OverlayReason.Range => "it does not fit in the ECU's copy area or is out of range",
-        _ => reason.ToString(),
-    };
+    public static string Describe(OverlayReason reason) => OverlayRefusals.Of(reason);
 }

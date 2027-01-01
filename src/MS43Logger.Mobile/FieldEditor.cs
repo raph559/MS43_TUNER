@@ -19,7 +19,7 @@ public sealed class FieldEditor
         _history = history;
         Label = label;
         Constant = constant;
-        Choices = catalog.Choices(constant, OverlayProtocol.IsCurrent(document.Image.Bytes))?.ToArray();
+        Choices = catalog.Choices(constant, document.Image.Bytes)?.ToArray();
     }
 
     public string Label { get; }

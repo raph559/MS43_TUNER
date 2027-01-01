@@ -215,7 +215,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         if (key is FunFeatures.Pops or FunFeatures.Blip && OverlayTriggers.Pops.FirstOrDefault(trigger => trigger.Value == value) is { Short: { } named })
             return named;
         if (OverlayProtocol.IsCurrent(bytes)
-            && OverlayTriggers.For(index).FirstOrDefault(trigger => trigger.Value == value) is { Short: { } trigger })
+            && OverlayTriggers.For(index, OverlayProtocol.HasLaunchContact(bytes)).FirstOrDefault(trigger => trigger.Value == value) is { Short: { } trigger })
             return trigger;
         return value switch { 0 => "Off", 1 => "On", 2 => "Cruise", _ => value.ToString() };
     }

@@ -5,7 +5,7 @@ public static class OverlayV10
 {
     public const int Version = OverlayProtocol.Version, Minor = OverlayProtocol.Minor;
     public const int PoolABytes = OverlayMemory.PoolAEnd, CopyBytes = OverlayMemory.Budget;
-    public const int Reserved = OverlaySettings.Reserved, Blip = OverlaySettings.Blip, BlipGears = OverlaySettings.BlipGears, BlipRatios = OverlaySettings.BlipRatios;
+    public const int Reserved = OverlaySettings.LaunchContact, Blip = OverlaySettings.Blip, BlipGears = OverlaySettings.BlipGears, BlipRatios = OverlaySettings.BlipRatios;
     public const string Label = OverlayProtocol.Label, BlipCategory = OverlaySettings.BlipCategory;
 
     public static IReadOnlyDictionary<int, IReadOnlyList<(byte Low, byte High)>> Limits => OverlaySettings.Limits;

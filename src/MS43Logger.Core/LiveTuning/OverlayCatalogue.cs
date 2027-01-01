@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace MS43Logger.Core.LiveTuning;
 
-/// <summary>Live-map IDs and flash locations, including reserved entry 139.</summary>
+/// <summary>Live-map IDs and flash locations, including entry 139, reserved up to firmware 0.6.5.</summary>
 public static class OverlayCatalogue
 {
     public static IReadOnlyList<OverlayMap> BaseMaps { get; } = LoadCatalogue();
@@ -26,7 +26,7 @@ public static class OverlayCatalogue
         .Concat(OverlaySettings.LaunchMaps)
         .Concat(WordMaps)
         .Append(new OverlayMap(OverlaySettings.Pops, "pops", "Pops & bangs", OverlaySettings.DefaultsAddress, 8, false, OverlaySettings.PopsGroup))
-        .Append(new OverlayMap(OverlaySettings.Reserved, "reserved_139", "Reserved", 0xCFF88, 8, false, Reserved: true))
+        .Append(new OverlayMap(OverlaySettings.LaunchContact, "reserved_139", "Reserved", 0xCFF88, 8, false, Reserved: true))
         .Append(new OverlayMap(OverlaySettings.Blip, "blip", "Downshift blip", 0xCFF90, 8, false, OverlaySettings.BlipGroup))
         .Append(new OverlayMap(OverlaySettings.BlipGears, "blip_gears", "Downshift blip: gears and tap", 0xCFF98, 8, false, OverlaySettings.BlipGearsGroup))
         .Append(new OverlayMap(OverlaySettings.BlipRatios, "blip_ratios", "Downshift blip: gear ratios", 0xCFFA0, 8, false, OverlaySettings.BlipRatiosGroup))
@@ -101,6 +101,13 @@ public static class OverlayCatalogue
     public static IReadOnlyList<OverlayMap> MapsFw065 { get; } = Array.AsReadOnly(MapsFw061
         .Append(Word(202, "ip_bc_fixed_pwm__n", "Boost control", 0x7D994, 24)).ToArray());
 
+    /// <summary>Firmware 0.7: the same 203 entries, with launch control's contact and wheel step in group 139.</summary>
+    public static IReadOnlyList<OverlayMap> MapsFw07 { get; } = Array.AsReadOnly(MapsFw065
+        .Select(map => map.Index == OverlaySettings.LaunchContact
+            ? map with { Key = "launch_contact", Group = "Launch control", ScalarGroup = OverlaySettings.LaunchContactGroup, Reserved = false }
+            : map)
+        .ToArray());
+
     /// <summary>Only use the catalogue matching the detected V11 minor.</summary>
     private static IReadOnlyList<OverlayMap>? ForV11(int minor) => minor switch
     {
@@ -109,6 +116,7 @@ public static class OverlayCatalogue
         2 => MapsFw06,
         3 => MapsFw061,
         4 => MapsFw065,
+        5 => MapsFw07,
         _ => null,
     };
 

@@ -130,12 +130,19 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
         return actual.AsSpan().SequenceEqual(bytes) ? null : OverlayReason.Integrity;
     }
 
-    public OverlayReason? SelectSlot(int slot)
+    /// <param name="activeSlot">Reads the slot the ECU runs: after a missing reply it says whether the change was made.</param>
+    public OverlayReason? SelectSlot(int slot, Func<int> activeSlot)
     {
         OverlayMapSwitch.ValidateSlot(slot);
         EnsureSession();
         if (_revision == uint.MaxValue) throw new InvalidOperationException("Live revision exhausted; reconnect before selecting a slot.");
-        var reply = OverlayProtocol.SelectSlotResponse(line.Request(OverlayProtocol.SelectSlot(slot, _session, _revision)));
+        var packet = OverlayProtocol.SelectSlot(slot, _session, _revision);
+        (OverlayReason? Reason, int Slot) reply;
+        try { reply = OverlayProtocol.SelectSlotResponse(line.Request(packet)); }
+        catch (Exception error) when (error is TimeoutException or InvalidDataException)
+        {
+            reply = activeSlot() == slot ? (null, slot) : OverlayProtocol.SelectSlotResponse(line.Request(packet));
+        }
         if (reply.Reason is { } reason) return reason;
         if (reply.Slot != slot) throw new InvalidDataException($"The ECU selected Slot {reply.Slot} instead of Slot {slot}.");
         ResetSession();
@@ -185,7 +192,14 @@ internal sealed class OverlaySessionClient(IDs2Line line, int version, IReadOnly
         if (_session != 0) return;
         uint token;
         do { token = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(4)); } while (token == 0);
-        var result = OverlayProtocol.Response(line.Request(OverlayProtocol.Open(token, ExpectedSlot)));
+        var open = OverlayProtocol.Open(token, ExpectedSlot);
+        (OverlayReason? Reason, uint Revision) result;
+        try { result = OverlayProtocol.Response(line.Request(open)); }
+        catch (Exception error) when (error is TimeoutException or InvalidDataException)
+        {
+            // Opening the same session twice changes nothing, so a lost request or reply is simply asked again.
+            result = OverlayProtocol.Response(line.Request(open));
+        }
         if (result.Reason is not null || result.Revision != 0)
         {
             var detail = ExpectedSlot is { } slot && result.Reason == OverlayReason.Range

@@ -312,7 +312,7 @@ public sealed class LiveTuningSession(IDs2Line line)
         }, fatalOnly: true);
     }
 
-    /// <summary>Selects calibration <paramref name="slot"/> via <c>6D 0D</c> (isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    /// <summary>Selects calibration <paramref name="slot"/> via <c>6D 0D</c>, on a build that <see cref="MapSwitchInfo.SupportsSelect"/>.</summary>
     public Task<OverlayReason?> SelectSlotAsync(int slot) => Run<OverlayReason?>(() =>
     {
         OverlayMapSwitch.ValidateSlot(slot);
@@ -325,7 +325,7 @@ public sealed class LiveTuningSession(IDs2Line line)
         var refused = _client.SelectSlot(slot);
         if (refused is { } reason)
         {
-            Problem = $"The ECU refused slot switch: {reason}.";
+            Problem = $"Slot {slot} was not selected: {OverlayRefusals.OfSlotChange(reason)}.";
             Publish(_client.Status());
             return reason;
         }

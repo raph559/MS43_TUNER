@@ -176,7 +176,7 @@ public sealed class PermanentWriteController
             if (mapSwitch is not null)
             {
                 var markerOffset = OverlayMapSwitch.CalibrationMarkerAddress - CalibrationWriter.Start;
-                if (!backup.AsSpan(markerOffset, 8).SequenceEqual(OverlayMapSwitch.Marker(mapSwitch.Mode)))
+                if (!backup.AsSpan(markerOffset, 8).SequenceEqual(mapSwitch.Marker()))
                     throw new InvalidDataException("The ECU's calibration does not carry the expected map-switch marker. Nothing was written.");
             }
             var sums = CalibrationChecksums.Read(line.Read);
@@ -185,25 +185,13 @@ public sealed class PermanentWriteController
             var image = (byte[])backup.Clone();
             foreach (var map in edited)
             {
-                if (mapSwitch is not null && activeSlot > 1 && OverlayMapSwitch.IsSwitchedGroup(map.Index))
+                var own = map.Address & 0x7FFFF;
+                foreach (var (address, offset, count) in mapSwitch?.Slots.Runs(map, activeSlot) ?? [(own, 0, map.Bytes)])
                 {
-                    for (var i = 0; i < map.Bytes; i++)
-                    {
-                        var at = OverlayMapSwitch.EffectiveGroupByteAddress(map.Index, i, activeSlot) - CalibrationWriter.Start;
-                        if (image[at] != flash[map.Index][i])
-                            throw new InvalidDataException($"{TitleOf(map)} in the ECU is not what it was at the connect. Reconnect, then try again. Nothing was written.");
-                        image[at] = page[(map.Address & 0x7FFFF) + i];
-                    }
-                }
-                else
-                {
-                    var target = mapSwitch is not null && activeSlot > 1 && OverlayMapSwitch.TableAddress(map.Index, activeSlot) is { } slotAddress
-                        ? slotAddress
-                        : map.Address & 0x7FFFF;
-                    var at = target - CalibrationWriter.Start;
-                    if (!image.AsSpan(at, map.Bytes).SequenceEqual(flash[map.Index]))
+                    var at = address - CalibrationWriter.Start;
+                    if (!image.AsSpan(at, count).SequenceEqual(flash[map.Index].AsSpan(offset, count)))
                         throw new InvalidDataException($"{TitleOf(map)} in the ECU is not what it was at the connect. Reconnect, then try again. Nothing was written.");
-                    page.AsSpan(map.Address & 0x7FFFF, map.Bytes).CopyTo(image.AsSpan(at));
+                    page.AsSpan(own + offset, count).CopyTo(image.AsSpan(at));
                 }
             }
             sums.Fix(image);

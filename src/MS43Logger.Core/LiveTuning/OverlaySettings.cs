@@ -4,18 +4,22 @@ namespace MS43Logger.Core.LiveTuning;
 public static class OverlaySettings
 {
     public const int LaunchControl = 124, NoLiftShift = 125, RollingAntiLag = 126;
-    public const int Pops = 138, DefaultsAddress = 0xCFF80, Reserved = 139, Blip = 140, BlipGears = 141, BlipRatios = 142;
+    public const int Pops = 138, DefaultsAddress = 0xCFF80, LaunchContact = 139, Blip = 140, BlipGears = 141, BlipRatios = 142;
 
+    public const string LaunchCategory = "Launch Control";
     public const string PopsCategory = "Pops & Bangs";
     public const string BlipCategory = "Downshift blip";
 
     private const int BlipOpening = 5, HoldOpening = 6, BlipLead = 6, CapSpark = 7;
     private const string Note = "A change takes effect at the next downshift at the latest. The live settings fall back to the flashed ones 3 s after the app goes quiet.";
 
-    /// <summary>Each byte's lowest and highest value in groups 139..142, as the firmware's <c>v10_limits</c> holds them; reserved bytes are 0.</summary>
+    /// <summary>
+    /// Each byte's lowest and highest value in groups 139..142, as the firmware's <c>v10_limits</c> holds them; reserved bytes
+    /// are 0. Firmware before 0.7 has only 0 in group 139, which its catalogue keeps out of the app's reach.
+    /// </summary>
     public static IReadOnlyDictionary<int, IReadOnlyList<(byte Low, byte High)>> Limits { get; } = new Dictionary<int, IReadOnlyList<(byte Low, byte High)>>
     {
-        [Reserved] = Array.AsReadOnly(new (byte, byte)[8]),
+        [LaunchContact] = Array.AsReadOnly(new (byte, byte)[] { (0, 1), (0, 8), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0) }),
         [Blip] = Array.AsReadOnly(new (byte, byte)[] { (0, 2), (1, 3), (10, 255), (63, 187), (3, 30), (0, 150), (0, 150), (63, 143) }),
         [BlipGears] = Array.AsReadOnly(new (byte, byte)[] { (0, 1), (0, 1), (0, 1), (0, 1), (11, 85), (10, 60), (0, 30), (0, 143) }),
         [BlipRatios] = Array.AsReadOnly(new (byte, byte)[] { (180, 255), (100, 160), (70, 110), (50, 85), (0, 0), (0, 0), (0, 0), (0, 0) }),
@@ -65,6 +69,20 @@ public static class OverlaySettings
                 new("c_ral_af_target_ron98", "AFR target · RON98", 6),
             }, "The engine speed offset takes effect at the next rolling anti-lag activation.")),
     });
+
+    /// <summary>Group 139 from firmware 0.7 on, shown with launch control's own group.</summary>
+    public static OverlayScalarGroup LaunchContactGroup { get; } = new("Launch control: contact and wheel", new OverlayScalar[]
+    {
+        new("lc_contact", "Armed by", 0, new("Launch control armed by",
+            "What arms launch control at a standstill, with the pedal past its minimum. The brake suits an automatic or a DCT: "
+                + "both brake switches must be pressed. The clutch still works as before for no-lift shift.\n0: Clutch\n1: Brake",
+            "-", "X", 0, 1, 0, LaunchCategory)),
+        new("lc_wheel_step", "Launch rpm per press of + or \u2212", 1, new("Launch rpm per press of + or \u2212",
+            "While launch control holds the engine, each press of + or \u2212 on the steering wheel moves the launch rpm by this much, "
+                + "between 1,280 rpm and the first gear's limit. 0 leaves the buttons alone. The rpm returns to the engine speed "
+                + "limit above at key-off and when the slot changes.",
+            "rpm", "32*X", 0, 256, 0, LaunchCategory)),
+    }, "A change takes effect the next time launch control arms. The live settings fall back to the flashed ones 3 s after the app goes quiet.");
 
     public static OverlayScalarGroup PopsGroup { get; } = new("Pops & bangs", new OverlayScalar[]
     {
@@ -168,6 +186,7 @@ public static class OverlaySettings
         Blip when copy.Length == 8 && WithinLimits(table, copy) && copy[HoldOpening] > copy[BlipOpening]
             => "A blip setting is outside its limits: the hold opening is above the blip opening",
         Blip or BlipGears or BlipRatios => "A blip setting is outside its limits",
+        LaunchContact => "A launch control setting is outside its limits",
         _ => null,
     };
 

@@ -525,8 +525,8 @@ internal sealed class TuningPage
             actions.Add(("Free this map in the ECU", () => Run(() => _maps.FreeAsync())));
         actions.Add(("Switch everything sent on", () => Run(() => _maps.SetAllAsync(true))));
         actions.Add(("Switch everything sent off", () => Run(() => _maps.SetAllAsync(false))));
-        if (_maps.CanShowBenchSlots)
-            actions.Add(($"Switch bench slot (Slot {_maps.ActiveSlot})…", ShowBenchSlotPicker));
+        if (_maps.OffersSlots)
+            actions.Add(($"Switch slot (now Slot {_maps.ActiveSlot})…", ShowSlotPicker));
         actions.Add(("Revert the ECU to flashed…", ConfirmRevert));
         actions.Add((_app.Write.Pending is null ? "Make my edits permanent…" : "Finish the calibration write…", () => PermanentDialog.Show(_activity, _app)));
         if (entry.Description.Trim().Length > 0)
@@ -558,20 +558,20 @@ internal sealed class TuningPage
         Toast.MakeText(_activity, cells.Rows * cells.Cols > 1 ? $"{cells.Rows} × {cells.Cols} cells copied" : "1 cell copied", ToastLength.Short)!.Show();
     }
 
-    private void ShowBenchSlotPicker()
+    private void ShowSlotPicker()
     {
-        if (!_maps.CanSelectBenchSlot)
+        if (!_maps.CanSelectSlot)
         {
             new AlertDialog.Builder(_activity)
-                .SetTitle("Bench slot selector")!
-                .SetMessage("Stop the engine and revert live edits before switching slots.")!
+                .SetTitle("Switch slot")!
+                .SetMessage(_maps.SlotHint)!
                 .SetPositiveButton("Close", (IDialogInterfaceOnClickListener?)null)!
                 .Show();
             return;
         }
         string[] labels = ["Slot 1", "Slot 2", "Slot 3"];
         new AlertDialog.Builder(_activity)
-            .SetTitle($"Switch bench slot (now Slot {_maps.ActiveSlot})")!
+            .SetTitle($"Switch slot (now Slot {_maps.ActiveSlot})")!
             .SetItems(labels, (_, e) =>
             {
                 var target = e.Which + 1;

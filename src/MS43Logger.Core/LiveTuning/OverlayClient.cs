@@ -4,9 +4,12 @@ namespace MS43Logger.Core.LiveTuning;
 /// What detection found: the header, the supported maps' bytes as the ECU's flash holds them, and the problem when the
 /// overlay is not there ("not found"), is an unsupported version, or is not the one this app knows ("not understood").
 /// </summary>
+/// <param name="Automatic">
+/// The live limiter holds the limits of an automatic gearbox: firmware 0.7 on, with an ECU that has one on its CAN bus.
+/// </param>
 public sealed record OverlayDetection(OverlayHeader? Header, IReadOnlyList<byte[]> Flash, string? Problem,
     IReadOnlyList<OverlayMap>? Catalogue = null, LimiterSettings? LimiterFlash = null,
-    MapSwitchInfo? MapSwitch = null, int ActiveSlot = 1);
+    MapSwitchInfo? MapSwitch = null, int ActiveSlot = 1, bool Automatic = false);
 
 /// <summary>A send's outcome: null and null when the map is live; else the refusal, or the map to free first when it does not fit.</summary>
 public sealed record SendResult(OverlayReason? Refused, int? FreeFirst);
@@ -22,6 +25,7 @@ public sealed class OverlayClient(IDs2Line line)
     private LimiterSettings? _limiterFlash;
     private MapSwitchInfo? _mapSwitch;
     private int _activeSlot = 1;
+    private bool _automatic;
     private OverlaySessionClient? _client;
     private IReadOnlyList<OverlayMap> _maps = OverlayCatalogue.Maps;
     private OverlayStatus? _raw, _view;
@@ -76,12 +80,13 @@ public sealed class OverlayClient(IDs2Line line)
             return new OverlayDetection(header, Array.Empty<byte[]>(), switchProblem);
         }
 
+        // Up to 0.6.5 the live limiter only serves the manual gearbox, and the ECU ignores it with an automatic one.
+        _automatic = header is { Version: OverlayProtocol.VeVersion, Minor: >= 5 } && (_line.Read(GearboxAddress, 1)[0] & 1) != 0;
         if (_mapSwitch is { } mapSwitch)
         {
             header = header with { HasMapSwitch = true };
             _activeSlot = OverlayMapSwitch.ReadSlot(_line, mapSwitch);
-            _flash = OverlayMapSwitch.ReadAllFlash(_line, _maps, _activeSlot);
-            _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, _activeSlot);
+            _flash = OverlayMapSwitch.ReadAllFlash(_line, _maps, mapSwitch, _activeSlot);
         }
         else
         {
@@ -91,12 +96,15 @@ public sealed class OverlayClient(IDs2Line line)
                     ? flash[OverlayZones.VeOf(i)].AsSpan(0, _maps[i].Bytes).ToArray()
                     : _line.Read(_maps[i].Address, _maps[i].Bytes);
             _flash = flash;
-            _limiterFlash = LimiterSettings.Read([.. _line.Read(0x75D47, 6), _line.Read(0x70BFF, 1)[0], _line.Read(0x7131E, 1)[0]]);
         }
 
+        _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, _mapSwitch, _activeSlot, _automatic);
         _client = new OverlaySessionClient(_line, header.Version, _maps, OverlayLayout.For(header), _mapSwitch is null ? null : _activeSlot);
-        return new OverlayDetection(header, CloneFlash(), null, _maps, _limiterFlash, _mapSwitch, _activeSlot);
+        return new OverlayDetection(header, CloneFlash(), null, _maps, _limiterFlash, _mapSwitch, _activeSlot, _automatic);
     }
+
+    /// <summary>What the ECU learned from the CAN bus: bit 0 is set with an automatic gearbox (FD9C).</summary>
+    private const int GearboxAddress = 0x00FD9C;
 
     /// <summary>The refusal for an overlay of an unsupported version: the app sends it nothing.</summary>
     public static string Outdated(OverlayHeader header) =>
@@ -116,14 +124,14 @@ public sealed class OverlayClient(IDs2Line line)
         return View(raw);
     }
 
-    /// <summary>Re-reads switched flash baselines and limiter hysteresis for <paramref name="slot"/> and binds future sessions to it.</summary>
+    /// <summary>Re-reads the flashed baselines and the limiter of <paramref name="slot"/> and binds future sessions to it.</summary>
     public (IReadOnlyList<byte[]> Flash, LimiterSettings LimiterFlash, int ActiveSlot) RefreshSlot(int slot)
     {
-        if (_mapSwitch is null || _flash is null)
+        if (_mapSwitch is not { } mapSwitch || _flash is null)
             throw new InvalidOperationException("No three-slot map-switch overlay was detected on this ECU.");
         OverlayMapSwitch.ValidateSlot(slot);
-        OverlayMapSwitch.RefreshSwitchedFlash(_line, _maps, _flash, slot);
-        _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, slot);
+        OverlayMapSwitch.RefreshSwitchedFlash(_line, _maps, _flash, mapSwitch, slot);
+        _limiterFlash = OverlayMapSwitch.ReadLimiterFlash(_line, mapSwitch, slot, _automatic);
         _activeSlot = slot;
         _zones.Clear();
         _raw = _view = null;
@@ -133,13 +141,13 @@ public sealed class OverlayClient(IDs2Line line)
         return (CloneFlash(), _limiterFlash, _activeSlot);
     }
 
-    /// <summary>Selects <paramref name="slot"/> via <c>6D 0D</c> (isolated bench builds with <c>H4SW</c> mode <c>0x82</c> only).</summary>
+    /// <summary>Selects <paramref name="slot"/> via <c>6D 0D</c>, on a build that <see cref="MapSwitchInfo.SupportsSelect"/>.</summary>
     public OverlayReason? SelectSlot(int slot)
     {
-        if (_mapSwitch is not { SupportsBenchSelect: true })
-            throw new InvalidOperationException("This ECU firmware does not support diagnostic slot selection.");
+        if (_mapSwitch is not { SupportsSelect: true } mapSwitch)
+            throw new InvalidOperationException("This ECU's firmware does not let the app change the slot.");
         OverlayMapSwitch.ValidateSlot(slot);
-        var refused = Client().SelectSlot(slot);
+        var refused = Client().SelectSlot(slot, () => OverlayMapSwitch.ReadSlot(_line, mapSwitch));
         if (refused is not null) return refused;
         RefreshSlot(slot);
         return null;
@@ -211,6 +219,8 @@ public sealed class OverlayClient(IDs2Line line)
             throw new ArgumentException("The table, flashed baseline, size or overlay version is invalid.");
         }
 
+        // An entry its catalogue reserves (139 before firmware 0.7) is never sent, whatever the copy holds.
+        if (_maps[table].Reserved) return new SendResult(OverlayReason.Range, null);
         if (OverlaySettings.ValidateCopy(table, copy, flash) is { } invalid)
             return new SendResult(invalid, null);
 

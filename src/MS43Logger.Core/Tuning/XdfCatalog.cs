@@ -51,18 +51,18 @@ public sealed partial class XdfCatalog
 
     /// <summary>The "n: label" lines of a configuration switch's description, or null when it has fewer than two.</summary>
     /// <summary>
-    /// The choices as a bin reads them: with the current overlay (<paramref name="currentOverlay"/>), the activation bytes of
+    /// The choices as the bin <paramref name="image"/> reads them: with an overlay this app speaks, the activation bytes of
     /// launch control, no-lift shift and rolling anti-lag also take triggers, listed by name; otherwise the description's lines.
     /// </summary>
-    public IReadOnlyList<(long Value, string Label)>? Choices(XdfConstant constant, bool currentOverlay)
+    public IReadOnlyList<(long Value, string Label)>? Choices(XdfConstant constant, ReadOnlySpan<byte> image)
     {
         ArgumentNullException.ThrowIfNull(constant);
-        if (currentOverlay && constant.Title switch
+        if (LiveTuning.OverlayProtocol.IsCurrent(image) && LiveTuning.SlotDefinitions.Plain(constant.Title) switch
             {
                 "c_conf_lc" => LiveTuning.OverlaySettings.LaunchControl, "c_conf_nls" => LiveTuning.OverlaySettings.NoLiftShift,
                 "c_conf_ral" => LiveTuning.OverlaySettings.RollingAntiLag, _ => 0,
             } is var table and > 0)
-            return LiveTuning.OverlayTriggers.For(table).Select(t => ((long)t.Value, t.Label)).ToList();
+            return LiveTuning.OverlayTriggers.For(table, LiveTuning.OverlayProtocol.HasLaunchContact(image)).Select(t => ((long)t.Value, t.Label)).ToList();
         return Choices(constant);
     }
 
