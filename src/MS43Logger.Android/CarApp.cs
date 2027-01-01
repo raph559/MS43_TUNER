@@ -45,7 +45,8 @@ public sealed class CarApp
         Link.SampleReceived += (_, sample) => _main.Post(() => { Perf.Push(sample); Watch.Push(sample.Values); });
         // The page's edits are kept in the PC app's own file format, so they come back after the key was off.
         KeptEditsPath = Path.Combine(files, "live-edits.json");
-        Fun = new FunController(MobileDefinition.Load(SetupActivity.DefinitionPath(_context)), store: new LiveEditStore(KeptEditsPath));
+        Fun = new FunController(MobileDefinition.Load(SetupActivity.DefinitionPath(_context)), store: new LiveEditStore(KeptEditsPath),
+            speedPerRpm: () => Settings.SpeedometerKmhPerRpm);
         Maps = new LiveMapsController(Fun);
         Write = new PermanentWriteController(Fun, Maps, new CarLinkWriteHost(Link, Fun), Path.Combine(files, "calibration"), action => _main.Post(action));
         Cursor = new LiveMapCursor(Maps, Link.Definition) { Watch = () => Link.Watch };

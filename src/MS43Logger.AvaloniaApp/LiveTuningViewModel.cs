@@ -895,6 +895,9 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     /// <summary>The live page's copy of the ECU's maps; null without a verified connection.</summary>
     public CalibrationDocument? Page => _page;
 
+    /// <summary>The live page's undo history; null without a page.</summary>
+    internal EditHistory? PageHistory => _history;
+
     /// <summary>Raised when the page is built again or dropped: rows built on the old page must be rebuilt.</summary>
     public event EventHandler? PageRebuilt;
 

@@ -150,6 +150,43 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     }
 
     public bool IsHardcut => Selected is { IsAvailable: true, Key: FunFeatures.Hardcut };
+    public bool IsBlip => Selected is { IsAvailable: true, Key: FunFeatures.Blip };
+
+    /// <summary>Gear ratios to fill in for the blip: this car's own when its speed is calibrated, then by engine.</summary>
+    public IReadOnlyList<GearRatioSet> RatioSets { get; private set; } = [];
+
+    /// <summary>The set whose ratios the slot has now; null for others. Choosing one writes its ratios, as one undo step.</summary>
+    public GearRatioSet? RatioSet
+    {
+        get => RatioGroup is { } group ? RatioSets.FirstOrDefault(set => set.Matches(group.Values)) : null;
+        set
+        {
+            if (value is not null && RatioGroup is { } group && !value.Matches(group.Values))
+            {
+                var plans = group.Constants.Zip(value.Raw).Where(pair => pair.Second is not null)
+                    .Select(pair => TableEdits.SetConstantRaw(group.Document, pair.First, pair.Second!.Value)).ToList();
+                group.History.Apply(plans, $"Gear ratios: {value.Name}");
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    // The ratio group of what is edited: its document and history, the four constants and the bytes they hold.
+    private (CalibrationDocument Document, EditHistory History, IReadOnlyList<XdfConstant> Constants, byte[] Values)? RatioGroup
+    {
+        get
+        {
+            if (!IsBlip || EditedMaps.FirstOrDefault(map => map.Index == OverlaySettings.BlipRatios && !map.Reserved) is not { } map || Edited is not { } document
+                || (IsLive ? LiveTuning.PageHistory : _tune.History) is not { } history
+                || LiveScalarDefinitions.ConstantsFor(map, document.Xdf, BinSwitch?.Slots, IsLive ? 1 : _binSlot) is not { } constants)
+            {
+                return null;
+            }
+
+            return (document, history, constants, OverlayMapSwitch.ReadFromImage(document.Image.Bytes, map, BinSwitch, IsLive ? 1 : _binSlot));
+        }
+    }
     public bool IsGroup => Selected is { IsAvailable: true } && !IsHardcut;
     public string? Unavailable => Selected?.Unavailable;
     public bool ShowsSaveHint => IsBin && Selected is { IsAvailable: true };
@@ -306,6 +343,12 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
             OfflineHysteresis = (settings.Hysteresis * 32).ToString();
             OfflineMode = settings.IgnitionCut ? 1 : 0;
         }
+        RatioSets = IsBlip && RatioGroup is not null
+            ? [.. new[] { GearRatioSet.FromCalibration(_tune.Settings.SpeedometerKmhPerRpm) }.OfType<GearRatioSet>(), .. GearRatioSet.Engines] : [];
+        foreach (var editor in ScalarRows.Select(row => row.Editor)) editor.PropertyChanged += OnRowChanged;
+        OnPropertyChanged(nameof(IsBlip));
+        OnPropertyChanged(nameof(RatioSets));
+        OnPropertyChanged(nameof(RatioSet));
         OnPropertyChanged(nameof(IsHardcut));
         OnPropertyChanged(nameof(IsGroup));
         OnPropertyChanged(nameof(Note));
@@ -314,6 +357,12 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsOn));
         OnPropertyChanged(nameof(CanSwitch));
         NotifySlots();
+    }
+
+    // A ratio changed by hand, undone or read back: the set it makes, if any, is the one shown.
+    private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (IsBlip && e.PropertyName == nameof(ValueEditorViewModel.ReadingText)) OnPropertyChanged(nameof(RatioSet));
     }
 
     private void NotifySlots()

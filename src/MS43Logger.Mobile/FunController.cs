@@ -45,14 +45,18 @@ public sealed class FunController
     private bool _ticking;
     private readonly Dictionary<string, IReadOnlyList<FieldEditor>> _fields = new();
     private readonly LiveEditStore? _store;
+    private readonly Func<IReadOnlyDictionary<int, double>>? _speedPerRpm;
     private readonly Dictionary<int, byte[]?> _kept = new();
 
     /// <param name="store">
     /// Where the page's edits are kept between drives, in the PC app's own file format (live-edits.json), per map and
     /// against that map's flashed bytes. Null keeps nothing.
     /// </param>
-    public FunController(XdfDefinition xdf, Func<IDs2Line, LiveTuningSession>? sessionFactory = null, LiveEditStore? store = null)
+    /// <param name="speedPerRpm">What the speedometer reads per rpm in each gear, from the speed calibration.</param>
+    public FunController(XdfDefinition xdf, Func<IDs2Line, LiveTuningSession>? sessionFactory = null, LiveEditStore? store = null,
+        Func<IReadOnlyDictionary<int, double>>? speedPerRpm = null)
     {
+        _speedPerRpm = speedPerRpm;
         _xdf = xdf ?? throw new ArgumentNullException(nameof(xdf));
         _catalog = new XdfCatalog(xdf);
         _store = store;
@@ -197,6 +201,26 @@ public sealed class FunController
             }
         }
         return _fields[key] = fields;
+    }
+
+    /// <summary>Gear ratios to fill in for the blip: this car's own when its speed is calibrated, then by engine.</summary>
+    public IReadOnlyList<GearRatioSet> RatioSets =>
+        [.. new[] { GearRatioSet.FromCalibration(_speedPerRpm?.Invoke()) }.OfType<GearRatioSet>(), .. GearRatioSet.Engines];
+
+    /// <summary>The set whose ratios the page holds, or -1 for others.</summary>
+    public int RatioSetIndex => _page is not null && MapOf(OverlaySettings.BlipRatios) is { } map
+        ? RatioSets.ToList().FindIndex(set => set.Matches(PageCopy(map))) : -1;
+
+    /// <summary>Writes a set's ratios on the page, as one undo step; Send puts them in the ECU.</summary>
+    public bool FillRatios(int index)
+    {
+        if (_page is not { } page || _history is not { } history || MapOf(OverlaySettings.BlipRatios) is not { } map
+            || LiveScalarDefinitions.ConstantsFor(map, _xdf) is not { } constants || index < 0 || index >= RatioSets.Count) return false;
+        var set = RatioSets[index];
+        history.Apply(constants.Zip(set.Raw).Where(pair => pair.Second is not null)
+            .Select(pair => TableEdits.SetConstantRaw(page, pair.First, pair.Second!.Value)).ToList(), $"Gear ratios: {set.Name}");
+        Raise();
+        return true;
     }
 
     /// <summary>The feature is live in the ECU: its main group is on.</summary>

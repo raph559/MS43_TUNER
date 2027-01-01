@@ -36,7 +36,8 @@ internal sealed class FunPage
     private readonly Picker _cutMode;
     private readonly CheckBox _limiterOn;
     private readonly TextView _limiterState, _gearbox;
-    private readonly LinearLayout _slotRow;
+    private readonly LinearLayout _slotRow, _ratios;
+    private readonly Picker _ratioSet;
     private readonly Picker _slot;
     private readonly TextView _slotHint;
     private int _limiterSlot = 1;
@@ -148,6 +149,18 @@ internal sealed class FunPage
         var ruleSlot = Ui.Column(c);
         ruleSlot.AddView(_fieldsTop);
         detail.AddView(ruleSlot, Ui.Full(c, 16));
+        // The blip's ratios depend on the gearbox and the final drive: a whole set at once, over the fields that hold them.
+        _ratios = Ui.Column(c);
+        _ratios.AddView(Ui.Text(c, "Gear ratios", 16, Ui.Ink1), Ui.Full(c, 14));
+        _ratioSet = new Picker(activity, "Gear ratios", index => { _fun.FillRatios(index); Refresh(); });
+        _ratioSet.Button.ContentDescription = "Choose the gear ratios";
+        _ratios.AddView(_ratioSet.Button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, Ui.Dp(c, 52)) { TopMargin = Ui.Dp(c, 8) });
+        var ratioNote = Ui.Text(c, "Other wheels or another final drive change them. The Speed calibration on the Performance tab measures this car's own.", 13, Ui.Ink2);
+        _ratios.AddView(ratioNote, Ui.Full(c, 6));
+        var ratioEnd = Ui.Column(c);
+        ratioEnd.AddView(Ui.Rule(c));
+        _ratios.AddView(ratioEnd, Ui.Full(c, 14));
+        detail.AddView(_ratios, Ui.Full(c));
         _fields = Ui.Column(c);
         detail.AddView(_fields, Ui.Full(c));
 
@@ -253,6 +266,10 @@ internal sealed class FunPage
             _ab.Enabled = !_busy && _fun.CanSwitch(_key);
             _problem.Text = _fun.Problem ?? string.Empty;
             _problemBanner.Visibility = _fun.Problem is null || !chosen.IsAvailable ? ViewStates.Gone : ViewStates.Visible;
+
+            var blip = group && _key == FunFeatures.Blip;
+            _ratios.Visibility = blip ? ViewStates.Visible : ViewStates.Gone;
+            if (blip) _ratioSet.Show(_fun.RatioSets.Select(set => set.Name).ToArray(), _fun.RatioSetIndex, other: "Other values");
 
             var fields = group ? _fun.FieldsOf(_key) : [];
             if (!ReferenceEquals(fields, _builtFor)) BuildFields(fields);

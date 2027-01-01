@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:MS43Logger.AvaloniaApp"
+             xmlns:live="using:MS43Logger.Core.LiveTuning"
              xmlns:controls="using:MS43Logger.AvaloniaApp.Controls"
              x:Class="MS43Logger.AvaloniaApp.Views.FunView"
              x:DataType="local:FunViewModel">
@@ -77,6 +78,24 @@
                 <TextBlock Name="FunSaveHint" Classes="state" Text="Save the bin with the Save button at the top." IsVisible="{Binding ShowsSaveHint}" />
                 <TextBlock Name="FunProblem" Classes="state" Text="{Binding Problem}" TextWrapping="Wrap"
                            IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <!-- The blip's ratios depend on the gearbox and the final drive: a whole set at once, over the rows that hold them. -->
+                <StackPanel Name="FunRatios" Spacing="6" IsVisible="{Binding IsBlip}">
+                    <TextBlock Classes="label" Text="Gear ratios" />
+                    <ComboBox Name="FunRatioSet" ItemsSource="{Binding RatioSets}" SelectedItem="{Binding RatioSet}" PlaceholderText="Other values"
+                              MinHeight="48" HorizontalAlignment="Stretch" AutomationProperties.Name="Gear ratios">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="live:GearRatioSet">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                                    <controls:NumberText Classes="state" Value="{Binding Values}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Classes="state" Text="Other wheels or another final drive change them. A speed calibration on the Performance tab measures this car's own."
+                               TextWrapping="Wrap" />
+                </StackPanel>
 
                 <!-- A settings group: the same rows as the live-tuning page. -->
                 <ItemsControl Name="FunRows" ItemsSource="{Binding ScalarRows}" IsVisible="{Binding IsGroup}">

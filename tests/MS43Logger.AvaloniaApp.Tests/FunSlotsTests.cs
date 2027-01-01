@@ -128,6 +128,51 @@ public sealed class FunSlotsTests : IDisposable
         static string Reading(FunViewModel fun, string label) => fun.ScalarRows.Single(row => row.Label == label).Editor.ReadingText;
     }
 
+    [AvaloniaFact]
+    public async Task TheBlipsRatiosAreFilledInByEngineOrFromTheCalibration()
+    {
+        var bytes = CompareSlotsTests.Bin();
+        var (window, shell) = await Open(bytes);
+        try
+        {
+            var (fun, document) = (shell.Fun, shell.Tune.Document!);
+            shell.Tune.Settings.SpeedometerKmhPerRpm = new() { [2] = 1 / 70.0, [3] = 1 / 46.0 };
+            Pick(window, 2);
+            Choose(fun, FunFeatures.Blip);
+            Dispatcher.UIThread.RunJobs();
+            var box = Find.Named<ComboBox>(window, "FunRatioSet");
+            Assert.Equal(["This car's speed calibration", "M54B22, 5-speed, 3.38 final drive", "M54B25, 5-speed, 3.15 final drive", "M54B30, 5-speed, 2.93 final drive"],
+                fun.RatioSets.Select(set => set.Name));
+            Assert.Equal("M54B25, 5-speed, 3.15 final drive", (box.SelectedItem as GearRatioSet)?.Name);
+
+            var steps = shell.Tune.History!.UndoCount;
+            box.SelectedItem = fun.RatioSets[1];
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new byte[] { 242, 144, 95, 72 }, document.Image.Bytes.Slice(0x728F0, 4).ToArray());
+            Assert.Equal([0x728F0, 0x728F1, 0x728F2, 0x728F3], Changed(bytes, document));
+            Assert.Equal((steps + 1, "Gear ratios: M54B22, 5-speed, 3.38 final drive"), (shell.Tune.History.UndoCount, shell.Tune.History.NextUndoLabel));
+            Assert.Equal("121.0", fun.ScalarRows.Single(row => row.Label == "rpm per km/h, 1st").Editor.ReadingText);
+            Screens.Save(window, "fun-ratios");
+
+            // A value typed by hand makes them nobody's; undone, they are the M54B22's again.
+            Set(fun, "rpm per km/h, 4th", "35");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(box.SelectedItem);
+            fun.Undo();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(fun.RatioSets[1], box.SelectedItem);
+
+            // The calibration fills the two gears it has.
+            box.SelectedItem = fun.RatioSets[0];
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new byte[] { 242, 140, 92, 72 }, document.Image.Bytes.Slice(0x728F0, 4).ToArray());
+        }
+        finally
+        {
+            Close(window, shell);
+        }
+    }
+
     /// <summary>Firmware 0.6.5 and earlier: the tab says what its slots share, and an edit of it is slot 1's byte.</summary>
     [AvaloniaFact]
     public async Task ABinOfTheFirstLayoutSaysWhatItsSlotsShare()
