@@ -45,8 +45,8 @@ public static class LimiterInBin
     }
 
     /// <summary>
-    /// Writes the settings into the document through its history, one step per changed item; <see cref="LimiterSettings.Payload"/>
-    /// checks them first (each limit above the hysteresis).
+    /// Writes the settings into the document through its history, as one step; <see cref="LimiterSettings.Payload"/> checks them
+    /// first (each limit above the hysteresis).
     /// </summary>
     public static void Write(CalibrationDocument document, EditHistory history, Items items, LimiterSettings settings, string label)
     {
@@ -60,6 +60,6 @@ public static class LimiterInBin
         var plans = new[] { TableEdits.CopyFrom(document, items.Gears, BinImage.FromBytes(source)),
             TableEdits.SetConstantRaw(document, items.Hysteresis, settings.Hysteresis),
             TableEdits.SetConstantRaw(document, items.Mode, settings.IgnitionCut ? 1 : 0) };
-        foreach (var plan in plans.Where(p => p.Changes.Count > 0)) history.Apply(plan, $"{label}: {plan.Item.Title}");
+        history.Apply(plans, label);
     }
 }

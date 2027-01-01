@@ -286,13 +286,21 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
         OnPropertyChanged(nameof(HasErrorBanner));
     }
 
-    /// <summary>The header chip: "Saved", "1 item not saved" or "3 items not saved"; empty with no bin open.</summary>
+    /// <summary>
+    /// The header chip: "Saved", "1 item not saved" or "3 items not saved"; "Not saved" when only bytes the XDF does not name
+    /// changed, as this app's own Fun settings; empty with no bin open.
+    /// </summary>
     public string SaveStateText
     {
         get
         {
-            var count = Document?.ModifiedItems().Count ?? 0;
-            return Document is null ? string.Empty : count == 0 ? "Saved" : $"{count} {(count == 1 ? "item" : "items")} not saved";
+            if (Document is not { } document)
+            {
+                return string.Empty;
+            }
+
+            var count = document.ModifiedItems().Count;
+            return count > 0 ? $"{count} {(count == 1 ? "item" : "items")} not saved" : document.IsModified ? "Not saved" : "Saved";
         }
     }
 

@@ -23,7 +23,7 @@ public sealed class CompareSlotsTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
     }
 
-    private static string BundledXdf()
+    internal static string BundledXdf()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             if (Path.Combine(directory.FullName, "definitions", "Siemens_MS43_MS43X001_512K_v1.0.0.xdf") is var path && File.Exists(path)) return path;

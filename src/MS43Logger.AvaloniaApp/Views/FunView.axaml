@@ -50,6 +50,13 @@
                     </StackPanel>
                 </Border>
 
+                <!-- The slot edited stands over the feature: it holds for every one of them. -->
+                <StackPanel Name="FunSlots" Spacing="6" IsVisible="{Binding ShowsSlots}">
+                    <controls:SlotPicker Name="FunSlotPicker" Width="248" HorizontalAlignment="Left" Slot="{Binding Slot}" Picked="Slot_Picked"
+                                         IsEnabled="{Binding CanPickSlot}" AutomationProperties.Name="Slot" />
+                    <TextBlock Name="FunSlotHint" Classes="state" Text="{Binding SlotHint}" TextWrapping="Wrap" />
+                </StackPanel>
+
                 <TextBlock Classes="title" Text="{Binding Selected.Title, FallbackValue=''}" />
                 <TextBlock Classes="body" Text="{Binding Note}" TextWrapping="Wrap"
                            IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -104,6 +111,7 @@
                 <!-- The hardcut: live, the live page's limiter fields; offline, the bin's. -->
                 <StackPanel Name="FunHardcut" Spacing="8" IsVisible="{Binding IsHardcut}">
                     <StackPanel Spacing="8" IsVisible="{Binding IsLive}">
+                        <TextBlock Classes="state" Text="{Binding LiveTuning.LimiterGearboxText}" TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding LiveTuning.LimiterGears}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:LimiterRpmRow">
@@ -132,6 +140,12 @@
                         </WrapPanel>
                     </StackPanel>
                     <StackPanel Spacing="8" IsVisible="{Binding IsBin}">
+                        <Border Name="FunGearbox" Classes="seg" HorizontalAlignment="Left" AutomationProperties.Name="Gearbox">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <ToggleButton Name="FunManual" Classes="seg" Content="Manual gearbox" IsChecked="{Binding OfflineManual}" />
+                                <ToggleButton Name="FunAutomatic" Classes="seg" Content="Automatic gearbox" IsChecked="{Binding OfflineAutomatic}" />
+                            </StackPanel>
+                        </Border>
                         <ItemsControl ItemsSource="{Binding OfflineGears}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="local:LimiterRpmRow">

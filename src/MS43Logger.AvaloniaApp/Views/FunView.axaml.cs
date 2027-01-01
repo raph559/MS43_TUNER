@@ -13,6 +13,8 @@ public partial class FunView : UserControl
 
     private FunViewModel? Fun => DataContext as FunViewModel;
 
+    private async void Slot_Picked(object? sender, int slot) { if (Fun is { } fun) await fun.SelectSlotAsync(slot); }
+
     private async void Send_Click(object? sender, RoutedEventArgs e) { if (Fun is { } fun) await fun.SendAsync(); }
 
     private async void WriteToBin_Click(object? sender, RoutedEventArgs e) { if (Fun is { } fun) await fun.WriteToBinAsync(); }

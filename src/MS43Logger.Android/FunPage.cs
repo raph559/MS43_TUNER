@@ -36,6 +36,9 @@ internal sealed class FunPage
     private readonly Picker _cutMode;
     private readonly CheckBox _limiterOn;
     private readonly TextView _limiterState, _gearbox;
+    private readonly LinearLayout _slotRow;
+    private readonly Picker _slot;
+    private readonly TextView _slotHint;
     private int _limiterSlot = 1;
     private IReadOnlyList<FieldEditor>? _builtFor;
     private string _key = FunFeatures.Pops;
@@ -87,6 +90,17 @@ internal sealed class FunPage
         var detail = Ui.Column(c);
         var side = narrow ? 16 : 24;
         detail.SetPadding(Ui.Dp(c, side), Ui.Dp(c, 18), Ui.Dp(c, side), Ui.Dp(c, 28));
+
+        // The slot the ECU runs holds for every feature, so its picker stands over all of them.
+        _slot = new Picker(activity, "Slot", index => Run(() => _fun.SelectSlotAsync(index + 1)));
+        _slot.Button.ContentDescription = "Choose the slot the ECU runs";
+        _slotRow = Ui.Row(c);
+        _slotRow.AddView(_slot.Button, Ui.Sized(c, 132, 52, 14));
+        _slotHint = Ui.Text(c, string.Empty, 14, Ui.Ink2);
+        _slotRow.AddView(_slotHint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
+        var slotPlace = Ui.Full(c);
+        slotPlace.BottomMargin = Ui.Dp(c, 14);
+        detail.AddView(_slotRow, slotPlace);
 
         var heading = Ui.Row(c);
         _title = Ui.Text(c, string.Empty, 22, Ui.Ink1, bold: true);
@@ -217,6 +231,10 @@ internal sealed class FunPage
             var chosen = features.Single(f => f.Key == _key);
             var hardcut = _key == FunFeatures.Hardcut;
             var group = chosen.IsAvailable && !hardcut;
+            _slotRow.Visibility = _fun.OffersSlots ? ViewStates.Visible : ViewStates.Gone;
+            _slot.Show(["Slot 1", "Slot 2", "Slot 3"], _fun.ActiveSlot - 1);
+            _slot.Button.Enabled = !_busy && _fun.CanSelectSlot;
+            _slotHint.Text = _fun.SlotHint;
             _title.Text = _fun.HasMapSwitch ? $"{chosen.Title} · {_fun.SlotScopeOf(_key)}" : chosen.Title;
             var on = group && _fun.IsOn(_key);
             _state.Text = group ? _fun.StateText(_key) : string.Empty;

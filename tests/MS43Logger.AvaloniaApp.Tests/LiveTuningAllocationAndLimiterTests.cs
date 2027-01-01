@@ -200,7 +200,7 @@ public sealed class LiveTuningAllocationAndLimiterTests
             Assert.Equal(requests, ecu.Requests.Count);
             var expected = before.ToArray(); expected[0x75D47] = 188; expected[0x70BFF] = 3; expected[0x7131E] = 0;
             Assert.Equal(expected, shell.Tune.Document.Image.ToArray());
-            for (var i = 0; i < 3; i++) Assert.True(shell.Tune.History!.Undo());
+            Assert.True(shell.Tune.History!.Undo());                             // the gears, the hysteresis and the cut are one step
             Assert.Equal(before, shell.Tune.Document.Image.ToArray());
         }
         finally { shell.LiveTuning.Dispose(); window.Close(); }

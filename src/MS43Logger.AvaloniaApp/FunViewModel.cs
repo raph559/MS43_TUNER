@@ -30,7 +30,8 @@ public sealed class FunFeature(string key, string title) : ViewModelBase
 /// The Fun tab: launch control, no-lift shift, rolling anti-lag, hardcut, pops and the downshift blip in one place. It holds
 /// no data of its own. With a verified overlay it edits the live page's copy and sends through the live page; otherwise it
 /// edits the open bin through Tune's history, and undoes an edit the firmware would refuse. A feature's page shows every
-/// group of it (<see cref="FunFeatures.MapIndicesOf"/>) that the ECU or the bin has.
+/// group of it (<see cref="FunFeatures.MapIndicesOf"/>) that the ECU or the bin has. With three slots it edits one of them:
+/// the one the ECU runs, or the one chosen for the bin.
 /// </summary>
 public sealed class FunViewModel : ViewModelBase, IDisposable
 {
@@ -50,6 +51,8 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     private string _modeText = string.Empty;
     private string? _problem;
     private bool _isVisible;
+    private int _binSlot = 1;
+    private bool _offlineAutomatic;
 
     public FunViewModel(TuneViewModel tune, LiveTuningViewModel live)
     {
@@ -79,6 +82,59 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     public bool IsBin => Mode == FunMode.Bin;
     public string ModeText { get => _modeText; private set => SetField(ref _modeText, value); }
     public string? Problem { get => _problem; private set => SetField(ref _problem, value); }
+
+    /// <summary>The open bin's map switch, while it is the bin that is edited.</summary>
+    private MapSwitchInfo? BinSwitch => IsBin && _tune.Document is { } bin ? OverlayMapSwitch.DetectInImage(bin.Image.Bytes) : null;
+
+    /// <summary>The ECU or the bin has three slots: the one edited shows, with a choice of another.</summary>
+    public bool ShowsSlots => IsLive ? LiveTuning.HasMapSwitch : BinSwitch is not null;
+
+    /// <summary>The slot edited: the one the ECU runs, or the one chosen for the bin.</summary>
+    public int Slot => IsLive ? LiveTuning.ActiveSlot : _binSlot;
+
+    public bool CanPickSlot => !IsLive || LiveTuning.CanSelectSlot;
+
+    /// <summary>Live, what a change of slot needs; in a bin, whether the feature shown is the slot's own or shared.</summary>
+    public string SlotHint => IsLive ? LiveTuning.SlotHintText : BinSwitch is { } mapSwitch && Selected is { IsAvailable: true } feature
+        ? OwnFields(mapSwitch.Slots, feature.Key) switch
+        {
+            (0, _) => "The three slots share these settings.",
+            var (own, all) when own < all => "Each slot has its own settings, except those marked as shared.",
+            _ => "Each slot has its own settings.",
+        }
+        : string.Empty;
+
+    /// <summary>Live, asks the ECU to run another slot; in a bin, edits another slot.</summary>
+    public async Task SelectSlotAsync(int slot)
+    {
+        OverlayMapSwitch.ValidateSlot(slot);
+        Problem = null;
+        if (IsLive)
+        {
+            await LiveTuning.SelectSlotAsync(slot);
+            Problem = LiveTuning.Problem;
+            Refresh(rebuild: false);
+        }
+        else if (IsBin && slot != _binSlot)
+        {
+            _binSlot = slot;
+            Refresh();
+        }
+    }
+
+    // How many of a feature's fields the slots have of their own, and how many there are.
+    private (int Own, int All) OwnFields(SlotLayout slots, string key)
+    {
+        if (key == FunFeatures.Hardcut)
+        {
+            var (one, two) = (LimiterInBin.PlaceOf(slots, 1, _offlineAutomatic), LimiterInBin.PlaceOf(slots, 2, _offlineAutomatic));
+            return ((one.Gears != two.Gears ? 1 : 0) + (one.Hysteresis != two.Hysteresis ? 1 : 0) + (one.Mode != two.Mode ? 1 : 0), 3);
+        }
+
+        var fields = FunFeatures.MapIndicesOf(key).Select(index => BinMaps.FirstOrDefault(map => map.Index == index && !map.Reserved)).OfType<OverlayMap>()
+            .SelectMany(map => map.ScalarGroup!.Fields.Select(field => map.Address + field.Offset)).ToList();
+        return (fields.Count(address => slots.Address(address, 2) != (address & 0x7FFFF)), fields.Count);
+    }
 
     public FunFeature? Selected
     {
@@ -167,6 +223,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
             foreach (var feature in Features) feature.SwitchText = SwitchText(feature);
             OnPropertyChanged(nameof(IsOn));
             OnPropertyChanged(nameof(CanSwitch));
+            NotifySlots();
             return;
         }
         foreach (var feature in Features) feature.SwitchText = SwitchText(feature);
@@ -208,10 +265,10 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         if (Edited is not { } document) return string.Empty;
         var bytes = document.Image.Bytes;
         if (key == FunFeatures.Hardcut)
-            return (Mode == FunMode.Live ? LiveTuning.LimiterMode == 1 : bytes[LimiterInBin.ModeAt] != 0) ? "Ignition cut" : "Fuel cut";
+            return (Mode == FunMode.Live ? LiveTuning.LimiterMode == 1 : LimiterInBin.Read(document.Image, _binSlot).IgnitionCut) ? "Ignition cut" : "Fuel cut";
         var index = FunFeatures.MapIndexOf(key)!.Value;
         if (EditedMaps.FirstOrDefault(m => m.Index == index) is not { } map) return string.Empty;
-        var value = bytes[map.Address & 0x7FFFF];
+        var value = OverlayMapSwitch.ReadFromImage(bytes, map, BinSwitch, IsLive ? 1 : _binSlot)[0];
         if (key is FunFeatures.Pops or FunFeatures.Blip && OverlayTriggers.Pops.FirstOrDefault(trigger => trigger.Value == value) is { Short: { } named })
             return named;
         if (OverlayProtocol.IsCurrent(bytes)
@@ -232,17 +289,19 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
                 IReadOnlyList<LiveScalarRow>? rows = null;
                 if (map is not null && Mode == FunMode.Live) rows = LiveTuning.BuildScalarRows(map);
                 else if (map is not null && Mode == FunMode.Bin && _tune.Document is { } bin && _tune.History is { } history
-                    && LiveScalarDefinitions.ConstantsFor(map, bin.Xdf) is { } constants)
+                    && LiveScalarDefinitions.ConstantsFor(map, bin.Xdf, BinSwitch?.Slots, _binSlot) is { } constants)
                 {
-                    rows = LiveScalarRow.Build(bin, history, map, constants);
-                    foreach (var row in rows) row.Editor.Guard = plan => Refusal(bin, map, plan);
+                    var (mapSwitch, slot) = (BinSwitch, _binSlot);
+                    rows = LiveScalarRow.Build(bin, history, map, constants,
+                        field => mapSwitch is not null && slot > 1 && mapSwitch.Slots.IsSwitched(map) && mapSwitch.Slots.Address(map.Address + field.Offset, slot) == map.Address + field.Offset);
+                    foreach (var row in rows) row.Editor.Guard = plan => Refusal(bin, map, mapSwitch, slot, plan);
                 }
                 foreach (var row in rows ?? Array.Empty<LiveScalarRow>()) ScalarRows.Add(row);
             }
         }
         if (IsHardcut && Mode == FunMode.Bin && _tune.Document is { } document)
         {
-            var settings = LimiterInBin.Read(document.Image);
+            var settings = LimiterInBin.Read(document.Image, _binSlot, _offlineAutomatic);
             for (var i = 0; i < 6; i++) OfflineGears[i].Rpm = (settings.GearLimits[i] * 32).ToString();
             OfflineHysteresis = (settings.Hysteresis * 32).ToString();
             OfflineMode = settings.IgnitionCut ? 1 : 0;
@@ -254,6 +313,12 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ShowsSaveHint));
         OnPropertyChanged(nameof(IsOn));
         OnPropertyChanged(nameof(CanSwitch));
+        NotifySlots();
+    }
+
+    private void NotifySlots()
+    {
+        foreach (var name in new[] { nameof(ShowsSlots), nameof(Slot), nameof(CanPickSlot), nameof(SlotHint) }) OnPropertyChanged(name);
     }
 
     // ---- connected ----
@@ -317,14 +382,35 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     public string OfflineHysteresis { get => _offlineHysteresis; set => SetField(ref _offlineHysteresis, value); }
     public int OfflineMode { get => _offlineMode; set => SetField(ref _offlineMode, value); }
 
+    /// <summary>The bin's limits for an automatic gearbox are the ones shown, instead of the manual ones. The ECU uses those of its own gearbox.</summary>
+    public bool OfflineAutomatic { get => _offlineAutomatic; set => ShowGearbox(value, value, nameof(OfflineAutomatic)); }
+
+    public bool OfflineManual { get => !_offlineAutomatic; set => ShowGearbox(value, !value, nameof(OfflineManual)); }
+
+    // A segment pressed again stays lit: one of the two is always chosen.
+    private void ShowGearbox(bool picked, bool automatic, string segment)
+    {
+        if (!picked || automatic == _offlineAutomatic)
+        {
+            OnPropertyChanged(segment);
+            return;
+        }
+
+        _offlineAutomatic = automatic;
+        OnPropertyChanged(nameof(OfflineAutomatic));
+        OnPropertyChanged(nameof(OfflineManual));
+        Problem = null;
+        RebuildRows();
+    }
+
     /// <summary>Writes the hardcut fields into the open bin: RPM in multiples of 32 up to 8160, each limit above the hysteresis.</summary>
     public void ApplyOfflineLimiter()
     {
         Problem = null;
         if (!IsBin || _tune.Document is not { } bin || _tune.History is not { } history) return;
-        if (LimiterInBin.Find(bin.Xdf) is not { } items)
+        if (LimiterInBin.Find(bin.Xdf, BinSwitch?.Slots, _binSlot, _offlineAutomatic) is not { } items)
         {
-            Problem = "The loaded XDF needs the manual gear limits, limiter hysteresis and cut-mode definitions.";
+            Problem = "The loaded XDF needs the gear limits, limiter hysteresis and cut-mode definitions.";
             return;
         }
         try
@@ -336,44 +422,46 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
                 return (byte)(rpm / 32);
             }
             var settings = new LimiterSettings(OfflineGears.Select(g => Raw(g.Rpm)).ToArray(), Raw(OfflineHysteresis), OfflineMode == 1, false);
-            var before = history.UndoCount;
-            LimiterInBin.Write(bin, history, items, settings, "Set hardcut");
-            _limiterSteps = history.UndoCount - before;
+            LimiterInBin.Write(bin, history, items, settings, _binSlot == 1 ? "Set hardcut" : $"Set hardcut (Slot {_binSlot})");
             Refresh();
         }
         catch (Exception error) when (error is ArgumentException or EditRefusedException) { Problem = error.Message; }
     }
 
-    private int _limiterSteps;
-
     public void Undo()
     {
         if (IsLive) LiveTuning.Undo();
-        else if (IsBin && IsHardcut && _limiterSteps > 0)
+        else if (IsBin)
         {
-            // One hardcut change can write three items (gears, hysteresis, mode): undo all of them.
-            for (; _limiterSteps > 0; _limiterSteps--) _tune.Undo();
-            Refresh();
+            _tune.Undo();
+            if (IsHardcut) Refresh();
         }
-        else if (IsBin) _tune.Undo();
     }
 
-    public void Redo() { if (IsLive) LiveTuning.Redo(); else if (IsBin) _tune.Redo(); }
+    public void Redo()
+    {
+        if (IsLive) LiveTuning.Redo();
+        else if (IsBin)
+        {
+            _tune.Redo();
+            if (IsHardcut) Refresh();
+        }
+    }
 
     /// <summary>
     /// Offline, an edit of a group is checked before it is applied: the group as it would become must be what the bin's
     /// overlay accepts (pops limits, LC/NLS/RAL modes, V10's stab and blip limits). The bin's current bytes stand for the
     /// flashed ones, so the RAL neighbour is free.
     /// </summary>
-    private static string? Refusal(CalibrationDocument bin, OverlayMap map, EditPlan plan)
+    private static string? Refusal(CalibrationDocument bin, OverlayMap map, MapSwitchInfo? mapSwitch, int slot, EditPlan plan)
     {
-        var at = map.Address & 0x7FFFF;
-        var current = bin.Image.Bytes.Slice(at, 8).ToArray();
+        var current = OverlayMapSwitch.ReadFromImage(bin.Image.Bytes, map, mapSwitch, slot);
         var after = current.ToArray();
         if (plan.Item is XdfConstant { Data.Address: { } address } && plan.Changes.Count > 0)
         {
-            var offset = BinImage.ToOffset(address) - at;
-            if (offset is >= 0 and < 8) after[offset] = (byte)plan.Changes[0].NewRaw;
+            var at = BinImage.ToOffset(address);
+            foreach (var run in mapSwitch?.Slots.Runs(map, slot) ?? [(map.Address & 0x7FFFF, 0, map.Bytes)])
+                if (at >= run.Address && at < run.Address + run.Count) after[run.Offset + at - run.Address] = (byte)plan.Changes[0].NewRaw;
         }
         var refused = OverlayProtocol.IsCurrent(bin.Image.Bytes) ? OverlaySettings.ValidateCopy(map.Index, after, current) : OverlaySettings.ValidateStockLaunchCopy(map.Index, after, current);
         if (refused is null) return null;
@@ -384,7 +472,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
     {
         if (e.PropertyName is nameof(LiveTuningViewModel.HasVerifiedCatalogue) or nameof(LiveTuningViewModel.ReadOnlyReason)
             or nameof(LiveTuningViewModel.IsReadOnly) or nameof(LiveTuningViewModel.Maps) or nameof(LiveTuningViewModel.LimiterMode)
-            or nameof(LiveTuningViewModel.ActiveSlot) or nameof(LiveTuningViewModel.HasMapSwitch))
+            or nameof(LiveTuningViewModel.ActiveSlot) or nameof(LiveTuningViewModel.HasMapSwitch) or nameof(LiveTuningViewModel.CanSelectSlot))
             Refresh(rebuild: false);
     }
 
@@ -392,6 +480,7 @@ public sealed class FunViewModel : ViewModelBase, IDisposable
 
     private void OnTuneChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(TuneViewModel.Document)) _binSlot = 1;
         if (e.PropertyName is nameof(TuneViewModel.Document) or nameof(TuneViewModel.History)) Refresh();
     }
 
