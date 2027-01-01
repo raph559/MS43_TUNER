@@ -530,7 +530,7 @@
                 <controls:ListColumns>
                     <DockPanel>
                             <Border Classes="colhead" DockPanel.Dock="Top">
-                                <Grid ColumnDefinitions="32,*,80,72,48" ColumnSpacing="12">
+                                <Grid ColumnDefinitions="32,*,80,72,56" ColumnSpacing="12">
                                     <TextBlock Grid.Column="1" Text="Channel" />
                                     <controls:NumberText Grid.Column="2" Value="{Binding TrendLabel}" />
                                     <TextBlock Grid.Column="3" Text="Value" HorizontalAlignment="Right" />
@@ -543,7 +543,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="local:DecodedValueViewModel">
                                         <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Height="33">
-                                            <Grid ColumnDefinitions="32,*,80,72,48" ColumnSpacing="12">
+                                            <Grid ColumnDefinitions="32,*,80,72,56" ColumnSpacing="12">
                                                 <Button Classes="quiet icon" Click="PinButton_Click" CommandParameter="{Binding}" ToolTip.Tip="{Binding PinTip}"
                                                         AutomationProperties.Name="{Binding PinName}" VerticalAlignment="Center">
                                                     <Panel>
@@ -567,7 +567,7 @@
                     </DockPanel>
                     <DockPanel>
                             <Border Classes="colhead second" DockPanel.Dock="Top">
-                                <Grid ColumnDefinitions="32,*,80,72,48" ColumnSpacing="12">
+                                <Grid ColumnDefinitions="32,*,80,72,56" ColumnSpacing="12">
                                     <TextBlock Grid.Column="1" Text="Channel" />
                                     <controls:NumberText Grid.Column="2" Value="{Binding TrendLabel}" />
                                     <TextBlock Grid.Column="3" Text="Value" HorizontalAlignment="Right" />
@@ -578,7 +578,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="local:DecodedValueViewModel">
                                         <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Height="33">
-                                            <Grid ColumnDefinitions="32,*,80,72,48" ColumnSpacing="12">
+                                            <Grid ColumnDefinitions="32,*,80,72,56" ColumnSpacing="12">
                                                 <Button Classes="quiet icon" Click="PinButton_Click" CommandParameter="{Binding}" ToolTip.Tip="{Binding PinTip}"
                                                         AutomationProperties.Name="{Binding PinName}" VerticalAlignment="Center">
                                                     <Panel>

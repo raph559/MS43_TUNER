@@ -214,7 +214,7 @@ public sealed class CarLink : IDisposable
             Directory.CreateDirectory(LogFolder);
             var path = Path.Combine(LogFolder, $"ms43-{DateTime.Now:yyyyMMdd-HHmmss}.csv");
             var header = new List<string> { "timestamp_utc", "sample_index" };
-            header.AddRange(Channels.Select(channel => channel.Id));
+            header.AddRange(Channels.Select(LogCsv.Column));
             header.AddRange(PayloadStates.CsvHeader);
             if (LiveMaps is not null) header.Add("live_maps");
             lock (_csvLock)
@@ -375,8 +375,7 @@ public sealed class CarLink : IDisposable
                 sample.Time.ToString("O", CultureInfo.InvariantCulture),
                 sample.Index.ToString(CultureInfo.InvariantCulture),
             };
-            row.AddRange(sample.Values.Select(value =>
-                value.Value.ToString($"F{Math.Clamp(value.Definition.DigitCount, 0, 6)}", CultureInfo.InvariantCulture)));
+            row.AddRange(sample.Values.Select(LogCsv.Cell));
             row.AddRange(PayloadStates.CsvValues(Definition, sample.Payload.Span));
             if (LiveMaps is { } live)
             {

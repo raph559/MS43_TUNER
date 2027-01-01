@@ -43,6 +43,26 @@ public sealed class LiveWatchTests
     }
 
     [Fact]
+    public void AValueThatGoesMissingNoLongerWarns()
+    {
+        var watch = Watch();
+        Assert.Null(watch.SetLimit(FuelUse.ConsumptionId, "", "20"));
+        static IReadOnlyList<DecodedValue> At(double kmh)
+        {
+            var payload = Maker.Drive(3000, floored: true);
+            Maker.Set(payload, "VS", kmh);
+            return Definition.DecodePayload(payload);
+        }
+
+        watch.Push(At(60));
+        Assert.Contains(watch.Warnings(Channels), line => line.StartsWith("Fuel consumption ", StringComparison.Ordinal));
+        // At a standstill there is no figure per 100 km: the last one is no warning about now.
+        watch.Push(At(0));
+        Assert.Empty(watch.Warnings(Channels));
+        Assert.NotNull(watch.PeakOf(FuelUse.ConsumptionId));
+    }
+
+    [Fact]
     public void AValueOutsideItsLimitsIsNamedWhateverTheScreenShows()
     {
         var watch = Watch();

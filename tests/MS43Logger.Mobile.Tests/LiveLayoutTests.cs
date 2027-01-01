@@ -50,6 +50,8 @@ public sealed class LiveLayoutTests
     [InlineData("MAPVE3", "Load and air")]
     [InlineData("TIADFAC1", "Fuel")]
     [InlineData("AFTARGET", "Fuel")]
+    [InlineData("FUELCONS", "Fuel")]
+    [InlineData("FUELFLOW", "Fuel")]
     [InlineData("IGAKNK4", "Ignition and knock")]
     [InlineData("CAMAVEX", "VANOS")]
     [InlineData("ISAPWMISA", "Throttle and idle")]
@@ -59,6 +61,19 @@ public sealed class LiveLayoutTests
     {
         Assert.Equal(category, LiveChannels.CategoryOf(id));
         Assert.All(Channels, channel => Assert.NotEqual("Other", LiveChannels.CategoryOf(channel.Id)));
+    }
+
+    [Fact]
+    public void TheConsumptionIsOnTheFirstScreen()
+    {
+        var consumption = Channels.Single(c => c.Id == FuelUse.ConsumptionId);
+        Assert.Equal(("Fuel consumption", "L/100 km", new ChannelScale(0, 30, 5, 2.5, 1)), (consumption.Title, consumption.Unit, consumption.Scale));
+        var flow = Channels.Single(c => c.Id == FuelUse.FlowId);
+        Assert.Equal(("Fuel flow", "L/h"), (flow.Title, flow.Unit));
+        var layout = Load(null);
+        Assert.Contains(FuelUse.ConsumptionId, layout.Slots.Select(slot => layout[slot]));
+        // A layout saved before these channels existed keeps every reading it had.
+        Assert.Equal("TIAVG", Load("template=big,rows=11,r6=TIAVG")[LiveLayout.Row(6)]);
     }
 
     [Fact]

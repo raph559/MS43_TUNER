@@ -41,6 +41,8 @@ public static class LiveChannels
         ["AFTARGET"] = ("AFR target", new(8, 16, 2, 1, 1)),
         ["INJDC"] = ("Injector duty", new(0, 100, 20, 10, 0)),
         ["TIAVG"] = ("Injection time", new(0, 20, 5, 1, 1)),
+        [FuelUse.ConsumptionId] = ("Fuel consumption", new(0, 30, 5, 2.5, 1)),
+        [FuelUse.FlowId] = ("Fuel flow", new(0, 60, 10, 5, 1)),
         ["CAMAVIN"] = ("VANOS intake", new(75, 125, 10, 5, 1)),
         ["CAMAVEX"] = ("VANOS exhaust", new(-125, -75, 10, 5, 1)),
         ["VB"] = ("Battery", new(10, 16, 1, 0.5, 1)),
@@ -83,7 +85,7 @@ public static class LiveChannels
         ("Temperatures", id => id is "TIA" or "TCO" or "TOIL" or "TCOEX"),
         ("Engine and speed", id => id is "N" or "NIS" or "NPL" or "NFL" or "GEAR" or "VS" or "TQITQR"),
         ("Load and air", id => id.StartsWith("MAF", StringComparison.Ordinal) || id.StartsWith("MAP", StringComparison.Ordinal) || id is "AMP" or "BCDC"),
-        ("Fuel", id => id.StartsWith("TI", StringComparison.Ordinal) || id.StartsWith("LAM", StringComparison.Ordinal) || id is "AFTARGET" or "INJDC" or "FFBLEND"),
+        ("Fuel", id => id.StartsWith("TI", StringComparison.Ordinal) || id.StartsWith("LAM", StringComparison.Ordinal) || id is "AFTARGET" or "INJDC" or "FFBLEND" or FuelUse.ConsumptionId or FuelUse.FlowId),
         ("Ignition and knock", id => id.StartsWith("IGA", StringComparison.Ordinal) || id == "RONADFAC"),
         ("VANOS", id => id.StartsWith("CAMAV", StringComparison.Ordinal)),
         ("Throttle and idle", id => id is "PVS" or "TPS" || id.StartsWith("ISAPWM", StringComparison.Ordinal)),
@@ -196,9 +198,9 @@ public sealed class LiveLayout
 
     private static readonly string[] DefaultRows =
     [
-        "MAFIGA", "PVS", "TPS", "AFTARGET", "INJDC", "TIAVG", "IGAKNKAVG", "CAMAVIN", "CAMAVEX", "VB", "MAF",
+        "MAFIGA", "PVS", "TPS", "AFTARGET", "INJDC", FuelUse.ConsumptionId, "IGAKNKAVG", "CAMAVIN", "CAMAVEX", "VB", "MAF",
         "MAP", "TQITQR", "LAM1", "LAM2", "TCOEX", "AMP", "ISAPWMIS", "RONADFAC", "FFBLEND", "TOIL", "TCO",
-        "IGA1", "IGA2", "IGA3", "IGA4", "IGA5", "IGA6", "TIBANK1", "TIBANK2",
+        "IGA1", "IGA2", "IGA3", "IGA4", "IGA5", "IGA6", "TIAVG", FuelUse.FlowId,
     ];
 
     private readonly Dictionary<string, string> _ids = new();

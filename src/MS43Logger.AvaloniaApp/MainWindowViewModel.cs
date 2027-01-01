@@ -95,6 +95,8 @@ public class MainWindowViewModel : INotifyPropertyChanged
         // Oil beside coolant: TOIL in MS43X001, OILTEMP in the stock definitions.
         "TOIL",
         "OILTEMP",
+        FuelUse.ConsumptionId,
+        FuelUse.FlowId,
     };
 
     public string[] AdxVariants { get; } = { "b22", "b25", "b30", "ms43x" };
@@ -1480,7 +1482,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             }
 
             var header = new List<string> { "timestamp_utc", "sample_index" };
-            header.AddRange(channels.Select(channel => channel.Id));
+            header.AddRange(channels.Select(LogCsv.Column));
             header.AddRange(PayloadStates.CsvHeader);
             header.AddRange(DiagnosticPayloadSource.CsvHeader);
             if (LiveMaps is not null)
@@ -1523,11 +1525,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
             SampleCount.ToString(CultureInfo.InvariantCulture)
         };
 
-        row.AddRange(decoded.Select(value =>
-        {
-            var digits = Math.Clamp(value.Definition.DigitCount, 0, 6);
-            return value.Value.ToString($"F{digits}", CultureInfo.InvariantCulture);
-        }));
+        row.AddRange(decoded.Select(LogCsv.Cell));
         row.AddRange(PayloadStates.CsvValues(CurrentDefinition, payload));
         row.AddRange(_diagnostics?.CsvValues() ?? DiagnosticPayloadSource.EmptyCsvValues);
         if (LiveMaps is not null)

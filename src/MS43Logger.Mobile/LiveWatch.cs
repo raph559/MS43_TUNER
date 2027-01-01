@@ -37,8 +37,13 @@ public sealed class LiveWatch(HeadUnitSettings settings, Action saveSettings, Ti
         Since ??= _time.GetLocalNow();
         foreach (var value in values)
         {
-            if (!double.IsFinite(value.Value)) continue;
             var id = value.Definition.Id;
+            if (!double.IsFinite(value.Value))
+            {
+                // Missing now (a consumption per 100 km at a standstill): the value before it no longer counts for a warning.
+                _last.Remove(id);
+                continue;
+            }
             _last[id] = value.Value;
             _peaks[id] = _peaks.TryGetValue(id, out var peak)
                 ? (Math.Min(peak.Min, value.Value), Math.Max(peak.Max, value.Value))

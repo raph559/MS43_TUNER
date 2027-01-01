@@ -10,7 +10,7 @@ namespace MS43Logger.AvaloniaApp.Controls;
 /// A channel's trend in the Live list: the samples of the trend window placed by time, an Ink2 1.25 px line
 /// and an Ink1 dot at the newest sample, both Ink3 once the values are frozen. Never orange: a row is data, not now. A
 /// flat channel stays flat because the vertical span is never less than its unit's minimum (5 °C, 1 V, 2 %, 100 rpm,
-/// 10 mg/stk, 2 kPa).
+/// 10 mg/stk, 2 kPa, 1 L/h, 2 L/100 km).
 /// </summary>
 public sealed class Sparkline : Control
 {
@@ -48,6 +48,8 @@ public sealed class Sparkline : Control
         "rpm" => 100,
         "mg/stk" => 10,
         "kPa" => 2,
+        "L/h" => 1,
+        "L/100 km" => 2,
         _ => 0,
     };
 
@@ -58,7 +60,9 @@ public sealed class Sparkline : Control
             return;
         }
 
-        var points = history.Window(latest);
+        // A value missing from a sample (consumption at a standstill) leaves a gap: the window moves on, nothing is drawn there.
+        var window = history.Window(latest);
+        var points = window.Where(point => double.IsFinite(point.Value)).ToList();
         if (points.Count == 0)
         {
             return;
@@ -85,18 +89,40 @@ public sealed class Sparkline : Control
             var line = new StreamGeometry();
             using (var g = line.Open())
             {
-                g.BeginFigure(At(points[0]), false);
-                foreach (var point in points.Skip(1))
+                var open = false;
+                foreach (var point in window)
                 {
-                    g.LineTo(At(point));
+                    if (!double.IsFinite(point.Value))
+                    {
+                        if (open)
+                        {
+                            g.EndFigure(false);
+                            open = false;
+                        }
+                    }
+                    else if (open)
+                    {
+                        g.LineTo(At(point));
+                    }
+                    else
+                    {
+                        g.BeginFigure(At(point), false);
+                        open = true;
+                    }
                 }
 
-                g.EndFigure(false);
+                if (open)
+                {
+                    g.EndFigure(false);
+                }
             }
 
             context.DrawGeometry(null, new Pen(ink, 1.25, lineJoin: PenLineJoin.Round), line);
         }
 
-        context.DrawEllipse(ThemeBrushes.Get(this, IsStale ? "Ink3Brush" : "Ink1Brush"), null, At(points[^1]), 2, 2);
+        if (double.IsFinite(window[^1].Value))
+        {
+            context.DrawEllipse(ThemeBrushes.Get(this, IsStale ? "Ink3Brush" : "Ink1Brush"), null, At(window[^1]), 2, 2);
+        }
     }
 }

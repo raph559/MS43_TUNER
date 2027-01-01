@@ -102,6 +102,9 @@ public sealed class AdxDefinition
                 ParseInt(element.Element("result")?.Value, 0)))
             .ToList();
 
+        // After the ECU's own channels, so a log's earlier columns keep their places.
+        values.AddRange(FuelUse.ChannelsOf(values, bitmasks));
+
         var lookupTables = root.Elements("ADXLOOKUPTABLE")
             .Select(ParseLookupTable)
             .ToDictionary(table => table.IdHash, StringComparer.OrdinalIgnoreCase);
@@ -297,10 +300,13 @@ public sealed class AdxDefinition
 
                         variables[variable.Name] = EvaluateValue(linkedDefinition, payload, cache, stack);
                         break;
+                    case AdxVariableKind.Bit:
+                        variables[variable.Name] = DecodeBitmask(variable.LinkIdHash ?? variable.Name, payload) is { } isSet ? (isSet ? 1 : 0) : double.NaN;
+                        break;
                 }
             }
 
-            var computedValue = ExpressionEvaluator.Evaluate(definition.Equation, variables);
+            var computedValue = definition.Formula is { } formula ? formula(variables) : ExpressionEvaluator.Evaluate(definition.Equation, variables);
             if (definition.LookupIdHash is not null && _lookupTablesByIdHash.TryGetValue(definition.LookupIdHash, out var lookupTable))
             {
                 computedValue = lookupTable.Apply(computedValue);
@@ -636,12 +642,21 @@ public sealed record AdxValueDefinition(
     IReadOnlyList<AdxVariableReference> Variables)
 {
     public string DisplayName => string.IsNullOrWhiteSpace(Title) ? Id : Title;
+
+    /// <summary>
+    /// How the app works this channel out from others of the same sample (<see cref="FuelUse"/>); null for a channel the ECU
+    /// sends, which its bytes and <see cref="Equation"/> give. NaN when the sample does not hold what it takes.
+    /// </summary>
+    public Func<IReadOnlyDictionary<string, double>, double>? Formula { get; init; }
 }
 
 public enum AdxVariableKind
 {
     Native = 0,
     Link = 1,
+
+    /// <summary>An on/off channel, by its id: 1 or 0, NaN when unknown. Only the app's own channels use it.</summary>
+    Bit = 2,
 }
 
 public sealed record AdxVariableReference(string Name, AdxVariableKind Kind, string? LinkIdHash);

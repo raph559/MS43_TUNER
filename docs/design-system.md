@@ -293,7 +293,7 @@ Switch 36 × 20, track radius 10. In the Settings dialog the label sits left and
 - Rail category: disclosure chevron, name UI 13 `Ink2`, count Data 12 `Ink3` right-aligned. Categories expand in place.
 - Rail item (indented 20 px): kind glyph `Ink2`, item id Cascadia 12, then markers on the right: changed triangle, differs ring, pin. The current item is selected.
 - Groups at the top of the rail: "Pinned", then "Recent", then the 65 categories in XDF order. The list scrolls; nothing is cut from it.
-- Live channel row: pin button (32 × 32 hit area), ADX title UI 13 `Ink1`, channel id Cascadia 12 `Ink3`, sparkline 80 px (`Ink2` 1.25 px line, `Ink1` end dot, minimum span per unit so flat channels stay flat: 5 °C, 1 V, 2 %, 100 rpm, 10 mg/stk, 2 kPa), value Data 16 `Ink1` right-aligned, unit UI 12 `Ink3`.
+- Live channel row: pin button (32 × 32 hit area), ADX title UI 13 `Ink1`, channel id Cascadia 12 `Ink3`, sparkline 80 px (`Ink2` 1.25 px line, `Ink1` end dot, minimum span per unit so flat channels stay flat: 5 °C, 1 V, 2 %, 100 rpm, 10 mg/stk, 2 kPa, 1 L/h, 2 L/100 km; a value missing from a sample leaves a gap), value Data 16 `Ink1` right-aligned, unit UI 12 `Ink3`.
 - Live channel list columns: at 1200 px and wider, the left column holds the Pinned group and the right column the Not pinned group, and each column scrolls on its own (both virtualized). Pinned channels therefore never scroll away while you look through the rest. With no pins, the left column shows "No pinned channels. Use the pin on a row to keep it at the top." Below 1200 px the list is one column, Pinned first, then Not pinned, scrolling as one. Tab order: the left column top to bottom, then the right column; arrow keys move within a column.
 
 ### 5.7 Chips (real status only)
@@ -559,7 +559,7 @@ Number, space, unit: "2480 rpm", "112.4 mg/stk", "27.8 °CRK", "31.5 kPa", "88.5
 | Anything in the XDF | item (map, curve, value, switch, flag, axis) |
 | One value in a map | cell |
 | A value on an axis | breakpoint |
-| A logged quantity | channel, named by its ADX title exactly as the definition writes it ("Engine Load Ignition"), with its id beside it (`MAFIGA`). No aliases: the cluster and the list use the same name, and the filter finds both. |
+| A logged quantity | channel, named by its ADX title exactly as the definition writes it ("Engine Load Ignition"), with its id beside it (`MAFIGA`). No aliases: the cluster and the list use the same name, and the filter finds both. The two the app works out itself (Fuel Flow, Fuel Consumption) are written the same way. |
 | The ADX variant | definition (`ms43x`, `b22`, `b25`, `b30`) |
 | Differs from the last save | changed (items in the header and rail, cells in the key line) |
 | Differs between A and B | differs |

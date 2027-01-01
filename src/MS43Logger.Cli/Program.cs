@@ -235,7 +235,9 @@ static AdxDefinition LoadDefinition(CliOptions options)
 static void PrintChannels(AdxDefinition definition, IReadOnlyList<AdxValueDefinition> channels)
 {
     Console.WriteLine($"{definition.SourceName} ({channels.Count} channel(s))");
-    foreach (var channel in channels.OrderBy(channel => channel.PacketOffset).ThenBy(channel => channel.Id, StringComparer.OrdinalIgnoreCase))
+    // The ECU's own channels in the order it sends them, then those worked out from them.
+    foreach (var channel in channels.OrderBy(channel => channel.Formula is not null).ThenBy(channel => channel.PacketOffset)
+        .ThenBy(channel => channel.Id, StringComparer.OrdinalIgnoreCase))
     {
         var units = string.IsNullOrWhiteSpace(channel.Units) ? string.Empty : $" [{channel.Units}]";
         Console.WriteLine($"{channel.Id,-14} {channel.DisplayName}{units}");
@@ -270,11 +272,7 @@ static void PrintLiveSample(LogSample sample)
     Console.Write($"\r{line}");
 }
 
-static string FormatValue(DecodedValue value)
-{
-    var digits = Math.Clamp(value.Definition.DigitCount, 0, 6);
-    return value.Value.ToString($"F{digits}", CultureInfo.InvariantCulture);
-}
+static string FormatValue(DecodedValue value) => LogCsv.Cell(value) is { Length: > 0 } text ? text : "n/a";
 
 static void PrintUsage()
 {
@@ -340,7 +338,7 @@ internal sealed class CsvSampleWriter : IDisposable
             sample.Index.ToString(CultureInfo.InvariantCulture),
         };
 
-        columns.AddRange(sample.Values.Select(value => CsvEscape(FormatValueForCsv(value))));
+        columns.AddRange(sample.Values.Select(value => CsvEscape(LogCsv.Cell(value))));
         _writer.WriteLine(string.Join(",", columns));
     }
 
@@ -352,14 +350,8 @@ internal sealed class CsvSampleWriter : IDisposable
     private void WriteHeader(IEnumerable<AdxValueDefinition> channels)
     {
         var headers = new List<string> { "timestamp_utc", "sample_index" };
-        headers.AddRange(channels.Select(channel => CsvEscape(channel.Id)));
+        headers.AddRange(channels.Select(channel => CsvEscape(LogCsv.Column(channel))));
         _writer.WriteLine(string.Join(",", headers));
-    }
-
-    private static string FormatValueForCsv(DecodedValue value)
-    {
-        var digits = Math.Clamp(value.Definition.DigitCount, 0, 6);
-        return value.Value.ToString($"F{digits}", CultureInfo.InvariantCulture);
     }
 
     private static string CsvEscape(string value)

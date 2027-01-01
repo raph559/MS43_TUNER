@@ -71,6 +71,7 @@ internal sealed class PayloadMaker(AdxDefinition definition)
         }
         Set(payload, "IGAAVG", floored ? 22 + 6 * share : 12);
         Set(payload, "IGAKNKAVG", 0);
+        foreach (var trim in new[] { "LAM1", "LAM2", "TIADFAC1", "TIADFAC2" }) Set(payload, trim, 0);
         Set(payload, "TCO", 92);
         Set(payload, "TOIL", 98);
         Set(payload, "TIA", 24);
