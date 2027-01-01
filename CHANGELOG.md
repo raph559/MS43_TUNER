@@ -6,9 +6,32 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
+Version 0.7.0, for firmware 0.7.
+
+### Added
+
+- **Firmware 0.7**: each slot of a three-slot bin has its own pedal response, rev limits and cut type for a manual and an automatic gearbox, fuel, pops & bangs, downshift blip and launch control. The app reads, edits, copies and writes all of them in the slot in use. Firmware 0.6.5 and earlier work as before.
+- **Change slot from the app**: Slot 1, 2 and 3 on Live tuning and Fun, on the desktop and on Android, with the engine stopped or running. When the ECU keeps its slot, the app says why: the pedal, a launch feature, a rev cut, another fuel or live edits. This needs firmware 0.7.
+- **Fun edits the slot you choose** of an open three-slot bin, without a car. The hardcut shows the limits of a manual or of an automatic gearbox.
+- **Launch control** can arm on the brake instead of the clutch, and the steering wheel's + and − can move its rpm by the step you set (firmware 0.7).
+- **Compare two slots** of one bin, or a slot of each bin. The list names every difference, the Fun settings included, and copies one item or all of them into the slot you chose as one undo step. This is also how to bring a slot's settings over from an older bin.
+- **Downshift blip ratios by engine**: one choice fills the gear ratios for an M54B22, M54B25 or M54B30 with the five-speed gearbox, or takes the car's own from the speed calibration.
+- **Instant fuel consumption** with the MS43X001 logging definition: `FUELCONS` in L/100 km and `FUELFLOW` in L/h, pinned on the desktop, in the Fuel group on Android and logged in the CSV. They come from the measured air, the ECU's mixture target and the fuel trims, on petrol and on E85, and read 0 during the overrun cut.
+- **Knock on the ignition maps**, off until you switch "Knock" on: a mark under each cell says where knock started, where the ECU was still holding timing back and where you drove without any, from the whole drive. The selected cell is given in words, with the degrees and the cylinder.
+- **Linux**: the desktop app and the command-line tool are released for x64 as `tar.gz`. See [Linux](README.md#linux) for the serial port's group.
+
 ### Changed
 
+- The CSV header names the fuel trims: `LAM1 (STFT bank 1)`, `TIADFAC1 (LTFT bank 1)` and so on. A spreadsheet that looks for `LAM1` alone needs the new name. Searching the channels for STFT or LTFT finds them too.
+- The two fuel consumption columns follow the ECU's channels in the CSV, and a value a sample does not hold is an empty cell.
+- A three-slot bin opened with the plain MS43X001 XDF lists the items of slots 2 and 3 in the Tune rail, in categories of their own.
+- Bumped Android APK version to `0.7.0` (`versionCode 29`).
 - MS43 Tuner now uses the [MS43 Source Available License 1.0](LICENSE). Professional use and free sharing remain allowed. Paid distribution and paid access require prior written permission. Earlier GPL grants, including v0.6.5-rc.1, remain valid.
+
+### Fixed
+
+- A live session no longer fails to open when one request is lost while the engine runs: the app asks once more.
+- The header no longer says Saved when only a Fun setting of the open bin changed.
 
 ## [0.6.5-rc.1] - 2026-12-30
 
