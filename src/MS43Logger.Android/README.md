@@ -20,16 +20,19 @@ is a standalone Android application.
 
 ## What you can do
 
-- **Live** shows configurable dials, a list, warnings and CSV logging.
-- **Fun** and **Live tuning** detect **firmware 0.6.5** and stay compatible with `0.6.1`, `0.6`, `0.5`, `0.4`,
-  `0.3 (v11.0)`, `v10.5` and `v10.4`. With the three-slot map switch of firmware `0.5` and later, the
-  app follows the active slot. From firmware `0.4` on, the 1,264-byte RAM pool and multi-size sparse
+- **Live** shows configurable dials, a list, warnings and CSV logging, with the instant fuel
+  consumption in L/100 km and L/h.
+- **Fun** and **Live tuning** detect **firmware 0.7** and stay compatible with `0.6.5`, `0.6.1`, `0.6`, `0.5`,
+  `0.4`, `0.3 (v11.0)`, `v10.5` and `v10.4`. With the three-slot map switch of firmware `0.5` and later, the
+  app follows the active slot; with firmware `0.7` it also changes it. From firmware `0.4` on, the 1,264-byte RAM pool and multi-size sparse
   VE zones (80, 144, 208 or 272 bytes for up to 2, 4, 6 or 8 edited 4x4 squares) allow up to 5–8
   zoned VE tables live at once, promoting to a full 512-byte copy only when more than 8 squares
   change. RAM edits expire when the ECU powers down.
 - **Auto-send** starts off. On a map with no pending edits, choose **More** and enable auto-send.
   Further edits to the selected map go to RAM after a 400 ms pause. Tap **Auto-send on** to stop it.
   Choosing another map, changing slots or leaving the page also stops it.
+- **Knock marks** start off. On an ignition map, choose **More** to mark the cells where knock started and
+  where the ECU was still holding timing back, from the whole drive since the app started.
 - **Performance** saves runs and **Faults** shows diagnostic codes.
 - **Settings** includes the cable state, file locations, optional overlay and Ko-fi link.
   Under **About**, choose **View licenses…** to read the app license, third-party notices
@@ -58,7 +61,7 @@ the ARM64 build uses USB.
 
 ## Release packaging
 
-The existing Windows release workflow can also attach an ARM64 APK. It stays off unless the
+The release workflow can also attach an ARM64 APK. It stays off unless the
 repository variable `RELEASE_ANDROID` is set to `true`. Before enabling it, test the candidate
 on hardware, increment `ApplicationVersion` for updates, check `ApplicationDisplayVersion` and
 configure `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_STORE_PASSWORD` and

@@ -61,7 +61,8 @@ Watch the engine over DS2 on the K-line, and keep a CSV log of it.
 - Connects through a K+DCAN USB cable and polls the MS4X logging command, using the bundled definition for your engine or firmware.
 - Shows the main values as large tiles or dials, a row of pinned channels, and every channel in a list with a sparkline of the last 10, 30 or 60 seconds. Filter the list by name or ID with Ctrl K.
 - Reads the rev limit from the open bin and marks it on the rpm readout.
-- Writes a CSV log, on demand or as soon as you connect. The header shows the measured samples per second.
+- Shows the instant fuel consumption in L/100 km and in L/h, with MS43X001.
+- Writes a CSV log, on demand or as soon as you connect. The header shows the measured samples per second. The fuel trims carry their usual names beside the ECU's: `LAM1 (STFT bank 1)`.
 - Warns in red while the coolant is cold and in amber until the oil is warm.
 
 ### Tune
@@ -78,12 +79,15 @@ Open a bin with its TunerPro XDF and edit it, as a grid (the picture at the top 
 - Edits maps in physical units or raw values: set, add, scale by a percentage, interpolate and smooth along X, Y or both, with undo and redo. The storable range and step of each item are shown next to the grid.
 - Draws maps as a 3D surface you can turn, zoom and edit (Ctrl-drag a point to raise or lower it). Curves, single values, switches and flags each have their own view.
 - Live cursor: while connected, the map shows the cell the engine is on and whether the ECU is using that map right now.
+- Knock marks: on an ignition map, switch "Knock" on to see under each cell where knock started, where the ECU was still holding timing back, and where you drove without any. Off until you turn it on.
+- A three-slot bin lists the items of slots 2 and 3 in categories of their own.
 - Saves the bin, keeping a `.bak` copy of the file as it was before the first save and adding your changes to an edit log next to it, in TunerPro format. Both are on by default and can be turned off in Settings.
 
 ### Live tuning
 
-Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.6.5** (203 entries), **firmware 0.6.1** (202 entries) and **firmware 0.6** (198 entries), each with or without the `H4SW` map switch, **firmware 0.5** (three-slot map switch `H4SW`), **firmware 0.4**, **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
+Starting at `0.4`, MS43 Tuner, [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) and [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR) share version numbers. The app detects **firmware 0.7** and **firmware 0.6.5** (203 entries each), **firmware 0.6.1** (202 entries) and **firmware 0.6** (198 entries), each with or without the `H4SW` map switch, **firmware 0.5** (three-slot map switch `H4SW`), **firmware 0.4**, **firmware 0.3** (`v11.0`), **firmware v10.5** and **firmware v10.4** on connection:
 
+- **Firmware 0.7** gives each of the three slots its own pedal response (throttle opening and torque request), rev limits and cut type, fuel, pops & bangs, Auto-Blip and launch control, and keeps the slot in use after key-off. The app changes slot on the Live tuning and Fun tabs, and says why when the ECU keeps its own. Launch control can arm on the brake, and the wheel's `+/-` can move its rpm.
 - **Firmware 0.6.5** uses fresh ASC1 vehicle speed to lower the Auto-Blip target during braking. Cars without ASC1 keep the wired speed input. The fixed boost duty curve `ip_bc_fixed_pwm__n` is now live and its twelve values follow the active slot. The MS43X001 logger also corrects the bank labels of the two additive fuel trims.
 - **Firmware 0.6.1** adds the **four full-load VANOS curves** (202 catalogue entries): the intake and exhaust camshaft setpoints over engine speed, for RON98 and for E85 (`ip_cam_sp_ron98_in_fl__n`, `ip_cam_sp_ron98_ex_fl__n`, `ip_cam_sp_e85_in_fl__n`, `ip_cam_sp_e85_ex_fl__n`). The ECU follows them in place of the part-load maps once the load passes `id_maf_fl_ivvt__n` (about 327 mg/stk in the MS43X001 M54B25 release). The three map-switch slots share them.
 - **Firmware 0.6** adds **15 new live-tunable tables** (198 catalogue entries, 28-byte lookup index) on top of the three-slot map switch, 1,264-byte RAM layout and 4-tier sparse VE zones: Drive/A/C idle speed & airflow compensation (`ip_dri_n_sp_is__tco`, `ip_isapwm_dri__tco`, `ip_dri_acin_n_sp_is__tco`, `ip_isapwm_acin__tco`, `ip_isapwm_dri_acin__tco`), ICV delete (`ip_pvs_isa_isapwm__isapwm`), torque management for 8HP/DCT/auto swaps (`ip_tqi_pvs__n__pvs`, `ip_pvs_tqi__n__tqi`, `ip_iga_tqr__n__maf`, `ip_iga_tqr_amt__n__maf`), and tip-in / fast wall-film transients (`ip_ti_pvs__pvs__n`, `ip_ti_pvs_cr_ae__n`, `ip_ti_pvs_cr_pur__n`, `ip_ti_cr_pos_fast_wf__n`, `ip_ti_cr_neg_fast_wf__n`). `ip_dri_n_sp_is__tco` and `ip_dri_acin_n_sp_is__tco` are fully integrated into the three-slot map switch. `ip_tqi_pvs__n__pvs` and `ip_pvs_tqi__n__tqi` set how the pedal becomes torque and throttle: the app and the ECU check where an edit goes, not its values, and a large change can trip the ECU's own torque monitoring. Start with small steps and the car stationary.
@@ -102,12 +106,12 @@ Change maps while the engine runs, with no reflash. This needs an MS43X001 bin w
 
 ### Fun
 
-The extra features, one page each, every one off until you turn it on. With the overlay, a change goes to the ECU live; without it, it edits the open bin.
+The extra features, one page each, every one off until you turn it on. With the overlay, a change goes to the ECU live; without it, it edits the open bin. With a three-slot bin, choose the slot first: with firmware 0.7 each has its own settings.
 
-- **Launch control, no-lift shift and rolling anti-lag**: MS43X001's own features, with their speed, pedal and rpm conditions, ignition offset and AFR target per fuel.
+- **Launch control, no-lift shift and rolling anti-lag**: MS43X001's own features, with their speed, pedal and rpm conditions, ignition offset and AFR target per fuel. With firmware 0.7, launch control can arm on the brake, and the wheel can move its rpm.
 - **Hardcut**: the rev limiter, as above.
 - **Pops & bangs** on lift-off (overlay only): duration, ignition angle, throttle opening, AFR target, and the minimum engine speed, coolant temperature and vehicle speed.
-- **Downshift blip** (overlay only): an automatic rev-match on braking downshifts, chosen per gear, with its opening, hold, spark angle and lead, a spark cap above the target engine speed, and limits on vehicle speed, engine speed and time.
+- **Downshift blip** (overlay only): an automatic rev-match on braking downshifts, chosen per gear, with its opening, hold, spark angle and lead, a spark cap above the target engine speed, and limits on vehicle speed, engine speed and time. The gear ratios can be filled for an M54B22, M54B25 or M54B30.
 - Pops and the blip can stay armed all the time, or follow a switch in the car: cruise control armed, ASC off or A/C on.
 
 ### Compare
@@ -121,7 +125,8 @@ Put a second bin next to yours and see every value that differs.
 
 - Opens a second bin (B) against the one you are tuning (A) and lists only the items that differ, with how many cells differ in each.
 - Shows A − B in units, raw counts or percent, or either file on its own, with a colour scale for where A is higher or lower. Percent is relative to B.
-- Copies cells or whole items from B into A. The copy is an ordinary edit: undo it, or save A as usual.
+- Compares two slots of one bin, or a slot of each, and lists the Fun settings with the rest.
+- Copies cells, whole items or every item listed from B into A. The copy is an ordinary edit: undo it, or save A as usual.
 - Lists the bytes that differ outside every XDF item, so nothing is hidden.
 
 ### Performance
@@ -163,10 +168,10 @@ MS43 Tuner is developed in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULA
 
 ## Install
 
-Use MS43 Tuner 0.6.5 for firmware 0.6.5. Earlier versions of the app cannot read its catalogue.
+Use MS43 Tuner 0.7 for firmware 0.7. Earlier versions of the app do not connect to it.
 
 **Auto-send** starts off. First send or undo any pending edits on the selected map. Enable Auto-send on the Windows Live tuning page or under More on Android. After a 400 ms pause, the app sends the latest edit to that map in RAM. Changing maps, changing slots, leaving the page or losing the connection turns it off. A rejected automatic send needs manual review. The app never queues it for reconnection.
-Older releases: `v0.6.0` pairs with firmware `0.6`, `v0.5.0` pairs with firmware `0.5`, `v0.4.0` with `0.4`, `v0.3.0` with `v11.0`, and `v0.2.0` supports `v10.4` only.
+Older releases: `v0.6.5-rc.1` pairs with firmware `0.6.5`, `v0.6.1` with `0.6.1`, `v0.6.0` with `0.6`, `v0.5.0` pairs with firmware `0.5`, `v0.4.0` with `0.4`, `v0.3.0` with `v11.0`, and `v0.2.0` supports `v10.4` only.
 
 Download packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page:
 - Windows (`win-x64`): `MS43Tuner-<version>-win-x64.zip` (desktop app) and `MS43Tuner-CLI-<version>-win-x64.zip` (command-line tool), self-contained single-file builds with `Siemens_MS43_MS43X001_512K_v1.0.0.xdf` included alongside the executables (not code-signed, so Windows SmartScreen may ask before first launch).
