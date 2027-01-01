@@ -127,6 +127,16 @@ public sealed class ChannelListTests
     }
 
     [AvaloniaFact]
+    public void AFuelTrimIsFoundByItsUsualName()
+    {
+        var (_, shell, _) = ShowLive();
+        shell.Live.SearchText = "stft";
+        Assert.Equal(["LAM1", "LAM2"], shell.Live.LiveValues.Select(row => row.Id).Order());
+        shell.Live.SearchText = "ltft bank 2";
+        Assert.Equal(["TIADADD2", "TIADFAC2"], shell.Live.LiveValues.Select(row => row.Id).Order());
+    }
+
+    [AvaloniaFact]
     public void FilterWithNoMatchSaysSo()
     {
         var (window, shell, _) = ShowLive();

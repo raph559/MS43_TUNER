@@ -1386,14 +1386,15 @@ public class MainWindowViewModel : INotifyPropertyChanged
         PinnedValues.Clear();
         OtherValues.Clear();
         IEnumerable<DecodedValueViewModel> filtered = _allLiveValues;
-        // Every word somewhere in the channel's ID, name or units, as the Tune rail searches its items.
+        // Every word somewhere in the channel's ID, name or units, as the Tune rail searches its items; "STFT" finds LAM1 too.
         var words = MS43Logger.Core.Tuning.XdfCatalog.Words(SearchText);
         if (words.Length > 0)
         {
             filtered = filtered.Where(value => words.All(word =>
                 value.Id.Contains(word, StringComparison.OrdinalIgnoreCase) ||
                 value.Title.Contains(word, StringComparison.OrdinalIgnoreCase) ||
-                value.Units.Contains(word, StringComparison.OrdinalIgnoreCase)));
+                value.Units.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                LogCsv.TrimName(value.Id)?.Contains(word, StringComparison.OrdinalIgnoreCase) == true));
         }
 
         if (ShowPinnedOnly)

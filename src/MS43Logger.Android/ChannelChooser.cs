@@ -4,6 +4,7 @@ using Android.Graphics.Drawables;
 using Android.Text;
 using Android.Views;
 using Android.Widget;
+using MS43Logger.Core;
 using MS43Logger.Mobile;
 
 namespace MS43Logger.Android;
@@ -85,9 +86,10 @@ internal static class ChannelChooser
             var words = (search.Text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
             static bool Has(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
             var group = chips?.Selected;
-            // The short name, the logger's full name ("Oil" is "Oil temperature" there), the unit and the channel's id.
+            // The short name, the logger's full name ("Oil" is "Oil temperature" there), the unit and the log's column: the channel's
+            // id, with "STFT" or "LTFT" beside a fuel trim's.
             var found = channels.Where(channel => (group is null || LiveChannels.CategoryOf(channel.Id) == group)
-                && words.All(word => Has(channel.Title, word) || Has(channel.Definition.DisplayName, word) || Has(channel.Unit, word) || Has(channel.Id, word)))
+                && words.All(word => Has(channel.Title, word) || Has(channel.Definition.DisplayName, word) || Has(channel.Unit, word) || Has(LogCsv.Column(channel.Definition), word)))
                 .ToArray();
             rows.Clear();
             if (group is not null) rows.AddRange(found);
