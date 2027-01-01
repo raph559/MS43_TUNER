@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using MS43Logger.Core.LiveTuning;
 using MS43Logger.Core.Tuning;
 
 namespace MS43Logger.AvaloniaApp;
@@ -46,7 +47,10 @@ public sealed record KindChip(string Key, string Name, int Count, bool IsOn)
     public string Spoken => $"{Name}, {Count}";
 }
 
-/// <summary>The Compare screen: the open bin (A) against a second bin (B) through A's XDF.</summary>
+/// <summary>
+/// The Compare screen: the open bin (A) against a second bin (B) through A's XDF. With a three-slot bin each side is one of
+/// its slots, and B may be another slot of the open bin.
+/// </summary>
 public sealed class CompareViewModel : ViewModelBase, ISidePanel
 {
     private static readonly (string Key, string Name, ItemKind[] Kinds)[] KindFilters =
@@ -61,6 +65,14 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
     private readonly TuneViewModel _tune;
     private CalibrationDocument? _watched;
     private BinImage? _b;
+    private bool _sameBin;
+    private int _slotA = 1, _slotB = 1;
+    private MapSwitchInfo? _switchA, _switchB;
+    private BinImage? _seenA, _seenB;
+    private XdfDefinition? _xdf;
+    private XdfCatalog? _catalog;
+    private CalibrationDocument? _xdfOf;
+    private BinImage? _xdfFor;
     private string? _fileB;
     private BinComparison? _result;
     private TableComparison? _table;
@@ -94,6 +106,12 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
             // The remembered B opens with A, not when the Compare tab is first shown, so Tune's compare strip and
             // "Differs from B" are there from the start. Opening it compares already; otherwise compare again.
             var before = _b;
+            _slotA = 1;
+            if (_sameBin)
+            {
+                (_sameBin, _slotB) = (HasSlotsA, 2);
+            }
+
             ReopenLast();
             if (ReferenceEquals(before, _b))
             {
@@ -128,13 +146,46 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
 
     public bool HasA => _tune.Document is not null;
 
-    public bool HasB => _b is not null;
+    public bool HasB => _b is not null || _sameBin;
 
     public bool NeedsB => HasA && !HasB;
 
     public string FileA => _tune.Document?.Path is { } path ? Path.GetFileName(path) : "No bin open";
 
     public string? FileB { get => _fileB; private set => SetField(ref _fileB, value); }
+
+    /// <summary>A is a three-slot bin: the slot compared and copied into is chosen.</summary>
+    public bool HasSlotsA => _tune.Document is { } document && OverlayMapSwitch.DetectInImage(document.Image.Bytes) is not null;
+
+    public bool HasSlotsB => _switchB is not null;
+
+    /// <summary>B is another slot of A's own bin.</summary>
+    public bool ComparesSlots => _sameBin;
+
+    public int SlotA { get => _slotA; set => SetSlots(value, _sameBin && value == _slotB ? _slotA : _slotB); }
+
+    public int SlotB { get => _slotB; set => SetSlots(_sameBin && value == _slotA ? _slotB : _slotA, value); }
+
+    /// <summary>What B is, in a sentence: "stock.bin", "car.bin, Slot 2", or "Slot 2" of the bin itself.</summary>
+    private string SideB => _sameBin ? $"Slot {SlotB}" : HasSlotsB ? $"{FileB}, Slot {SlotB}" : FileB ?? string.Empty;
+
+    /// <summary>Where a copy goes: "A", or the slot of A when slots are compared.</summary>
+    private string SideA => _sameBin ? $"Slot {SlotA}" : "A";
+
+    public string CopyText => _sameBin ? $"Copy into Slot {SlotA}" : "Copy B into A";
+
+    public string CopyTip => $"Write {(_sameBin ? SideB : "B")}'s value of this item into {SideA}. Undo with Ctrl Z.";
+
+    /// <summary>"Copy all 37 into Slot 1": every item the list shows now, so a search or a kind narrows it.</summary>
+    public string CopyAllText => $"Copy all {Visible().Count()} into {SideA}";
+
+    public bool CanCopyAll => Visible().Skip(1).Any();
+
+    /// <summary>Both sides read the same through the XDF.</summary>
+    public string IdenticalText => _sameBin ? $"Slot {SlotA} and Slot {SlotB} are identical." : "The two files are identical through this XDF.";
+
+    /// <summary>The selected item can be shown on the Tune tab: the bin's XDF has it (it has none of this app's own Fun settings).</summary>
+    public bool CanEditInTune => Selected is { } selected && _tune.Document is { } document && InXdf(document.Xdf, OwnItem(selected.Item));
 
     /// <summary>Set when B is other firmware than A.</summary>
     public string? FirmwareWarning { get => _firmwareWarning; private set => SetField(ref _firmwareWarning, value); }
@@ -222,6 +273,7 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
             BuildDetail();
             RebuildList();
             OnPropertyChanged(nameof(ShowsBytes));
+            OnPropertyChanged(nameof(CanEditInTune));
         }
     }
 
@@ -403,6 +455,13 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
     /// </summary>
     public async Task<bool> SwapAsync()
     {
+        if (_sameBin)
+        {
+            SetSlots(_slotB, _slotA);
+            return true;
+        }
+
+        var (slotA, slotB) = (_slotB, _slotA);
         if (_tune.Document is not { Path: { } a } || PathB is not { } b || AskToSwap is null)
         {
             return false;
@@ -423,7 +482,42 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
             return false;
         }
 
-        return OpenB(a);
+        if (!OpenB(a))
+        {
+            return false;
+        }
+
+        SetSlots(slotA, slotB);
+        return true;
+    }
+
+    /// <summary>Compares the open bin's own slots: the one chosen for A against another.</summary>
+    public bool CompareSlots()
+    {
+        if (!HasSlotsA)
+        {
+            return false;
+        }
+
+        _sameBin = true;
+        _slotB = _slotA == 1 ? 2 : 1;
+        ErrorMessage = null;
+        OnPropertyChanged(nameof(HasB));
+        OnPropertyChanged(nameof(NeedsB));
+        Refresh();
+        return true;
+    }
+
+    // Refresh takes back a slot that the side's bin does not have.
+    private void SetSlots(int a, int b)
+    {
+        OverlayMapSwitch.ValidateSlot(a);
+        OverlayMapSwitch.ValidateSlot(b);
+        if ((a, b) != (_slotA, _slotB))
+        {
+            (_slotA, _slotB) = (a, b);
+            Refresh();
+        }
     }
 
     public bool OpenB(string path)
@@ -432,6 +526,8 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
         {
             var image = BinImage.Load(path);
             _b = image;
+            _sameBin = false;
+            _slotB = _slotA;
             FileB = Path.GetFileName(path);
             PathB = Path.GetFullPath(path);
             ErrorMessage = null;
@@ -456,11 +552,22 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
         _stale = false;
         OnPropertyChanged(nameof(FileA));
         var document = _tune.Document;
-        FirmwareWarning = document is not null && _b is not null && FirmwareIdentifier.Identify(_b).SoftwareId is var idB && idB != document.Firmware.SoftwareId
+        var b = _sameBin ? document?.Image : _b;
+        if (_sameBin) FileB = FileA;
+        See(document, b);
+        FirmwareWarning = document is not null && b is not null && FirmwareIdentifier.Identify(b).SoftwareId is var idB && idB != document.Firmware.SoftwareId
             ? $"B is firmware {idB ?? "unknown"}, A is {document.Firmware.SoftwareId ?? "unknown"}. Items are compared at the same addresses, where B may hold something else."
             : null;
-        Result = document is not null && _b is not null ? BinComparer.Compare(document.Xdf, document.Image, _b) : null;
-        _tune.CompareWith(Result is null ? null : FileB, Result?.Items.Select(item => item.Item).ToHashSet(), Result is null ? null : _b);
+        Result = _xdf is not null && _seenA is not null && _seenB is not null ? BinComparer.Compare(_xdf, _seenA, _seenB) : null;
+        // On Tune the items are the bin's own, slot by slot, and B is a bin that holds its values where A's slot has them.
+        _tune.CompareWith(Result is null ? null : SideB, Result?.Items.Select(item => OwnItem(item.Item)).ToHashSet(), Result is null ? null : ForA(_seenB!));
+        foreach (var name in new[]
+                 {
+                     nameof(HasSlotsA), nameof(HasSlotsB), nameof(ComparesSlots), nameof(SlotA), nameof(SlotB), nameof(CopyText), nameof(CopyTip), nameof(IdenticalText),
+                 })
+        {
+            OnPropertyChanged(name);
+        }
 
         var keep = Selected is { } current ? Result?.Items.FirstOrDefault(item => item.Item == current.Item) : null;
         if (_showsBytes && Result is { Unmapped.Count: > 0 })
@@ -473,9 +580,58 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
         _selected = keep ?? Visible().FirstOrDefault();
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(ShowsBytes));
+        OnPropertyChanged(nameof(CanEditInTune));
         BuildDetail();
         RebuildList();
     }
+
+    // Both sides as their slots have them, and the definition that names what they hold.
+    private void See(CalibrationDocument? document, BinImage? b)
+    {
+        _switchA = document is null ? null : OverlayMapSwitch.DetectInImage(document.Image.Bytes);
+        _switchB = b is null ? null : OverlayMapSwitch.DetectInImage(b.Bytes);
+        if (_switchA is null) _slotA = 1;
+        if (_switchB is null) _slotB = 1;
+        _seenA = document is null ? null : _switchA?.Slots.Seen(document.Image, _slotA) ?? document.Image;
+        _seenB = b is null ? null : _switchB?.Slots.Seen(b, _slotB) ?? b;
+        if (document is null || b is null)
+        {
+            (_xdf, _catalog, _xdfOf, _xdfFor) = (null, null, null, null);
+        }
+        else if (!ReferenceEquals(_xdfOf, document) || !ReferenceEquals(_xdfFor, b))
+        {
+            (_xdf, _xdfOf, _xdfFor) = (SlotDefinitions.ForComparison(document.Xdf, document.Image, b), document, b);
+            _catalog = new XdfCatalog(_xdf);
+        }
+    }
+
+    // A list item is slot 1's; this is the one of A's slot behind it.
+    private XdfItem OwnItem(XdfItem item)
+    {
+        if (_switchA is not { } mapSwitch || _slotA == 1 || _xdf is null || XdfCatalog.Address(item) is not { } address)
+        {
+            return item;
+        }
+
+        var own = mapSwitch.Slots.Address(BinImage.ToOffset(address), _slotA);
+        return item switch
+        {
+            XdfTable table => SlotDefinitions.At(_xdf, table, own, _slotA),
+            XdfConstant constant => SlotDefinitions.At(_xdf, constant, own, _slotA),
+            _ => item,
+        };
+    }
+
+    // B's values where A's slot keeps its own.
+    private BinImage ForA(BinImage seen) => _switchA?.Slots.Placed(seen, _slotA) ?? seen;
+
+    private static bool InXdf(XdfDefinition xdf, XdfItem item) => item switch
+    {
+        XdfTable table => xdf.Tables.Any(own => ReferenceEquals(own, table)),
+        XdfConstant constant => xdf.Constants.Any(own => ReferenceEquals(own, constant)),
+        XdfFlag flag => xdf.Flags.Any(own => ReferenceEquals(own, flag)),
+        _ => false,
+    };
 
     public void ShowBytes()
     {
@@ -488,21 +644,28 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
     }
 
     /// <summary>Writes B's value of the selected item into A through the undo history.</summary>
-    public bool CopySelectedFromB()
+    public bool CopySelectedFromB() => Selected is { } selected && CopyFromB([selected]);
+
+    /// <summary>Writes B's value of every item the list shows into A, as one undo step.</summary>
+    public bool CopyAllFromB() => CopyFromB(Visible().ToList());
+
+    private bool CopyFromB(IReadOnlyList<ItemDifference> items)
     {
-        if (Selected is not { } selected || _b is null || _tune.Document is not { } document || _tune.History is not { } history)
+        if (items.Count == 0 || _seenB is null || _tune.Document is not { } document || _tune.History is not { } history)
         {
             return false;
         }
 
         try
         {
-            TableEdits.EnsureSameFirmware(document, _b);
-            var plan = TableEdits.CopyFrom(document, selected.Item, _b);
-            history.Apply(plan, $"Copy {selected.Item.Title} from {FileB}");
-            var warnings = plan.Warnings.Count > 0 ? " " + string.Join(" ", plan.Warnings) : string.Empty;
-            Message = $"Copied {selected.Item.Title} from B. Undo with Ctrl Z.{warnings}";
-            return plan.Changes.Count > 0;
+            TableEdits.EnsureSameFirmware(document, _seenB);
+            var source = ForA(_seenB);
+            var plans = items.Select(item => TableEdits.CopyFrom(document, OwnItem(item.Item), source)).ToList();
+            var (what, from, into) = (items.Count == 1 ? items[0].Item.Title : $"{items.Count} items", SideB, _sameBin ? $" into {SideA}" : string.Empty);
+            history.Apply(plans, $"Copy {what} from {from}{into}");
+            var warnings = plans.SelectMany(plan => plan.Warnings).Distinct().ToList();
+            Message = $"Copied {what} from {(_sameBin ? from : "B")}{into}. Undo with Ctrl Z.{(warnings.Count > 0 ? " " + string.Join(" ", warnings) : string.Empty)}";
+            return plans.Any(plan => plan.Changes.Count > 0);
         }
         catch (EditRefusedException error)
         {
@@ -513,15 +676,15 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
 
     public void ShowInTune()
     {
-        if (Selected is { } selected)
+        if (Selected is { } selected && CanEditInTune)
         {
-            ShowInTuneRequested?.Invoke(this, selected.Item);
+            ShowInTuneRequested?.Invoke(this, OwnItem(selected.Item));
         }
     }
 
     private void ReopenLast()
     {
-        if (_b is null && HasA && _tune.Settings.LastCompareBin is { } last && File.Exists(last))
+        if (_b is null && !_sameBin && HasA && _tune.Settings.LastCompareBin is { } last && File.Exists(last))
         {
             OpenB(last);
         }
@@ -556,8 +719,7 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
     {
         var kinds = KindFilters.Single(filter => filter.Key == Kind).Kinds;
         // The same search as the Tune rail: every word anywhere in the item (title, description, category, units, address).
-        var catalog = _tune.Catalog;
-        return Result?.Items.Where(item => kinds.Contains(item.Kind) && (catalog?.Matches(item.Item, SearchText) ?? true))
+        return Result?.Items.Where(item => kinds.Contains(item.Kind) && (_catalog?.Matches(item.Item, SearchText) ?? true))
                ?? Enumerable.Empty<ItemDifference>();
     }
 
@@ -585,12 +747,15 @@ public sealed class CompareViewModel : ViewModelBase, ISidePanel
             Entries.Add(new CompareGroup("Outside the XDF"));
             Entries.Add(new CompareBytesRow(UnmappedSummary, _showsBytes));
         }
+
+        OnPropertyChanged(nameof(CopyAllText));
+        OnPropertyChanged(nameof(CanCopyAll));
     }
 
     private void BuildDetail()
     {
-        _table = Selected is { Item: XdfTable table } && _tune.Document is { } document && _b is not null
-            ? BinComparer.CompareTable(document.Xdf, document.Image, _b, table)
+        _table = Selected is { Item: XdfTable table } && _xdf is not null && _seenA is not null && _seenB is not null
+            ? BinComparer.CompareTable(_xdf, _seenA, _seenB, table)
             : null;
         BuildGrid();
         foreach (var name in new[] { nameof(ShowsTable), nameof(ShowsValue), nameof(ValuesAreChoices), nameof(AxisBanner), nameof(Units), nameof(Description), nameof(CellsText), nameof(LargestText), nameof(ValueDeltaText) })

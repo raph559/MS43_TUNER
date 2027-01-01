@@ -169,17 +169,8 @@
                     <TextBlock Classes="label" Text="Map slot" />
                     <TextBlock Name="LiveSlotText" Classes="body" Text="{Binding SlotText}" TextWrapping="Wrap" />
                     <TextBlock Name="LiveSlotHint" Classes="state" Text="{Binding SlotHintText}" TextWrapping="Wrap" />
-                    <UniformGrid Name="LiveSlotButtons" Columns="3" IsVisible="{Binding OffersSlots}" IsEnabled="{Binding CanSelectSlot}">
-                        <Button Name="LiveSlot1" Content="Slot 1" Tag="1" Click="Slot_Click" Classes.primary="{Binding IsSlot1}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,4,0"
-                                AutomationProperties.Name="Switch to Slot 1" />
-                        <Button Name="LiveSlot2" Content="Slot 2" Tag="2" Click="Slot_Click" Classes.primary="{Binding IsSlot2}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="2,0"
-                                AutomationProperties.Name="Switch to Slot 2" />
-                        <Button Name="LiveSlot3" Content="Slot 3" Tag="3" Click="Slot_Click" Classes.primary="{Binding IsSlot3}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="4,0,0,0"
-                                AutomationProperties.Name="Switch to Slot 3" />
-                    </UniformGrid>
+                    <controls:SlotPicker Name="LiveSlotButtons" Slot="{Binding ActiveSlot}" Picked="Slot_Picked" IsVisible="{Binding OffersSlots}"
+                                         IsEnabled="{Binding CanSelectSlot}" AutomationProperties.Name="Slot the ECU runs" />
                 </StackPanel>
                 <TextBlock Classes="label" Text="Live RAM" />
                 <TextBlock Name="LiveMemoryText" Classes="body" Text="{Binding MemoryText}" TextWrapping="Wrap" />

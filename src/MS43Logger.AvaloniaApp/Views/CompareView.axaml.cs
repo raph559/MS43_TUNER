@@ -132,6 +132,26 @@ public partial class CompareView : UserControl
 
     private void Copy_Click(object? sender, RoutedEventArgs e) => ViewModel?.CopySelectedFromB();
 
+    private void CopyAll_Click(object? sender, RoutedEventArgs e) => ViewModel?.CopyAllFromB();
+
+    private void CompareSlots_Click(object? sender, RoutedEventArgs e) => ViewModel?.CompareSlots();
+
+    private void SlotA_Picked(object? sender, int slot)
+    {
+        if (ViewModel is { } compare)
+        {
+            compare.SlotA = slot;
+        }
+    }
+
+    private void SlotB_Picked(object? sender, int slot)
+    {
+        if (ViewModel is { } compare)
+        {
+            compare.SlotB = slot;
+        }
+    }
+
     private void EditInTune_Click(object? sender, RoutedEventArgs e) => ViewModel?.ShowInTune();
 
     private async void Swap_Click(object? sender, RoutedEventArgs e)

@@ -66,6 +66,49 @@ public sealed class XdfDefinition
         }
     }
 
+    private XdfDefinition(XdfDefinition original, IReadOnlyList<(XdfItem Item, string Category)> added)
+    {
+        SourceName = original.SourceName;
+        Title = original.Title;
+        BaseOffset = original.BaseOffset;
+        _defaultSigned = original._defaultSigned;
+        _defaultLsbFirst = original._defaultLsbFirst;
+        _warnings.AddRange(original._warnings);
+
+        var categories = original.Categories.ToDictionary();
+        var used = original.Tables.Cast<XdfItem>().Concat(original.Constants).Concat(original.Flags).Select(item => item.UniqueId).ToHashSet();
+        var id = 0x7000;
+        var items = added.Select(pair =>
+        {
+            var category = categories.FirstOrDefault(entry => entry.Value == pair.Category).Key;
+            if (category == 0)
+            {
+                category = categories.Count == 0 ? 1 : categories.Keys.Max() + 1;
+                categories.Add(category, pair.Category);
+            }
+
+            while (!used.Add(id)) id++;
+            return pair.Item with { UniqueId = id, CategoryIds = [category] };
+        }).ToList();
+
+        Categories = categories;
+        Tables = [.. original.Tables, .. items.OfType<XdfTable>()];
+        Constants = [.. original.Constants, .. items.OfType<XdfConstant>()];
+        Flags = original.Flags;
+        foreach (var table in Tables) _tablesById.TryAdd(table.UniqueId, table);
+        foreach (var constant in Constants) _constantsById.TryAdd(constant.UniqueId, constant);
+    }
+
+    /// <summary>
+    /// This definition with more tables and constants, each in the category of that name (made when there is none) and with an
+    /// id of its own. The XDF file is not touched.
+    /// </summary>
+    public XdfDefinition With(IReadOnlyList<(XdfItem Item, string Category)> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return items.Count == 0 ? this : new XdfDefinition(this, items);
+    }
+
     public string SourceName { get; }
 
     public string Title { get; }

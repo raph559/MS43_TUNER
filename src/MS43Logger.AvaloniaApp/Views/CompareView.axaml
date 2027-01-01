@@ -197,7 +197,11 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="480" IsVisible="{Binding NeedsB}">
             <TextBlock Classes="empty-title" Text="Open the bin to compare with" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock Name="NoBText" Classes="body" Text="{Binding NoBText}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Ink2Brush}" />
-            <Button Classes="primary" Content="Open B…" Click="OpenB_Click" HorizontalAlignment="Center" Margin="0,16,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,16,0,0">
+                <Button Classes="primary" Content="Open B…" Click="OpenB_Click" />
+                <Button Name="CompareSlotsButton" Content="Compare its slots" Click="CompareSlots_Click" IsVisible="{Binding HasSlotsA}"
+                        ToolTip.Tip="Compare two slots of the open bin" />
+            </StackPanel>
             <Border Classes="banner warn" Margin="0,16,0,0" IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <DockPanel>
                     <controls:StrokeIcon DockPanel.Dock="Left" Data="{StaticResource Icon.Warn}" Foreground="{DynamicResource WarnBrush}" Margin="0,1,8,0" VerticalAlignment="Top" />
@@ -231,16 +235,29 @@
                             <TextBlock Classes="ab" Text="A" Margin="0,0,8,0" />
                             <TextBlock Name="FileAText" Classes="fname" Text="{Binding FileA}" ToolTip.Tip="{Binding FileA}" />
                         </DockPanel>
+                        <controls:SlotPicker Name="SlotAPicker" Slot="{Binding SlotA}" Picked="SlotA_Picked" IsVisible="{Binding HasSlotsA}" Margin="0,2,0,6"
+                                             AutomationProperties.Name="Slot of A" />
                         <DockPanel Height="32">
                             <TextBlock Classes="ab" Text="B" Margin="0,0,8,0" />
                             <Button Name="ChangeBButton" DockPanel.Dock="Right" Classes="quiet" Content="Change…" Click="OpenB_Click" Margin="4,0,-6,0"
-                                    ToolTip.Tip="Compare with another bin" />
+                                    IsVisible="{Binding !HasSlotsA}" ToolTip.Tip="Compare with another bin" />
+                            <Button Name="ChangeBMenu" DockPanel.Dock="Right" Classes="quiet" Content="Change…" Margin="4,0,-6,0"
+                                    IsVisible="{Binding HasSlotsA}" ToolTip.Tip="Compare with another bin, or another slot of this one">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="Another bin…" Click="OpenB_Click" />
+                                        <MenuItem Name="ThisBinItem" Header="Another slot of this bin" Click="CompareSlots_Click" IsEnabled="{Binding !ComparesSlots}" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                             <Button Name="SwapButton" DockPanel.Dock="Right" Classes="quiet icon" Click="Swap_Click" Margin="8,0,0,0"
                                     ToolTip.Tip="Swap A and B: edit B, compare with A" AutomationProperties.Name="Swap A and B">
                                 <controls:StrokeIcon Name="SwapIcon" Data="{StaticResource Icon.Swap}" />
                             </Button>
                             <TextBlock Name="FileBText" Classes="fname" Text="{Binding FileB}" ToolTip.Tip="{Binding FileB}" />
                         </DockPanel>
+                        <controls:SlotPicker Name="SlotBPicker" Slot="{Binding SlotB}" Picked="SlotB_Picked" IsVisible="{Binding HasSlotsB}" Margin="0,2,0,0"
+                                             AutomationProperties.Name="Slot of B" />
                     </StackPanel>
 
                     <!-- A B that could not be opened, and a B of other firmware -->
@@ -290,9 +307,14 @@
 
                     <!-- The two files are the same through the XDF -->
                     <StackPanel DockPanel.Dock="Top" Margin="8,24,4,0" Spacing="8" IsVisible="{Binding IsIdentical}">
-                        <TextBlock Name="IdenticalText" Classes="body" FontWeight="SemiBold" TextWrapping="Wrap" Text="The two files are identical through this XDF." />
+                        <TextBlock Name="IdenticalText" Classes="body" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding IdenticalText}" />
                         <TextBlock Classes="body" Text="{Binding UnmappedSummary}" TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}" />
                     </StackPanel>
+
+                    <!-- Acts on the list as it is filtered, so it sits under it, apart from the one item's own copy. -->
+                    <Button Name="CopyAllButton" DockPanel.Dock="Bottom" Content="{Binding CopyAllText}" Click="CopyAll_Click" IsVisible="{Binding CanCopyAll}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,8,4,0"
+                            ToolTip.Tip="Write B's value of every item in the list into A, as one step. Undo with Ctrl Z." />
 
                     <ListBox Name="DiffList" Margin="0,8,0,0" ItemsSource="{Binding Entries}" SelectionChanged="List_SelectionChanged" IsVisible="{Binding HasDifferences}"
                              AutomationProperties.Name="Differing items">
@@ -385,8 +407,9 @@
                                               ToolTip.Tip="A − B as a percentage of B" AutomationProperties.Name="Percent of B" />
                             </StackPanel>
                         </Border>
-                        <Button Name="CopyFromB" Content="Copy B into A" Click="Copy_Click" ToolTip.Tip="Write B's value of this item into A. Undo with Ctrl Z." />
-                        <Button Name="EditInTuneButton" Classes="quiet" Content="Edit in Tune" Click="EditInTune_Click" ToolTip.Tip="Open this item of A on the Tune tab" />
+                        <Button Name="CopyFromB" Content="{Binding CopyText}" Click="Copy_Click" ToolTip.Tip="{Binding CopyTip}" />
+                        <Button Name="EditInTuneButton" Classes="quiet" Content="Edit in Tune" Click="EditInTune_Click" IsVisible="{Binding CanEditInTune}"
+                                ToolTip.Tip="Open this item of A on the Tune tab" />
                     </StackPanel>
 
                     <!-- Under the grid: the key and the range of this item, then the messages -->

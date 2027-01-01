@@ -418,6 +418,12 @@ internal static class GateClickThrough
             () => shell.Tune.Editor!.Selection = new MS43Logger.Core.Tuning.CellRange(3, 3, 3, 3));
         shell.Tune.Undo();
         shell.SelectedTab = ShellViewModel.CompareTab;
+        compare.SearchText = "ip_iga_ron";
+        Dispatcher.UIThread.RunJobs();
+        c.Press("CopyAllButton", "writes B's value of every listed item into A, as one step", () => shell.Tune.UndoTip.StartsWith("Undo: Copy ", StringComparison.Ordinal)
+            && compare.Result!.Items.All(item => !item.Item.Title.StartsWith("ip_iga_ron", StringComparison.Ordinal)));
+        shell.Tune.Undo();
+        compare.SearchText = string.Empty;
         compare.Selected = compare.Result!.Items.Single(item => item.Item.Title == map.Item.Title);
         Dispatcher.UIThread.RunJobs();
         c.PressLast(c.Named<Button>("CopyFromB"), window, "writes B's value of this item into A", () => shell.Tune.Document!.IsModified

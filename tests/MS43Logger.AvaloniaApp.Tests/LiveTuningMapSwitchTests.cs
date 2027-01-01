@@ -100,7 +100,7 @@ public sealed class LiveTuningMapSwitchTests : IDisposable
             await shell.LiveTuning.SelectSlotAsync(3);
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Equal(3, shell.LiveTuning.ActiveSlot);
-            Assert.True(shell.LiveTuning.IsSlot3);
+            Assert.Equal(3, Find.Named<Controls.SlotPicker>(window, "LiveSlotButtons").Slot);
         }
         finally
         {

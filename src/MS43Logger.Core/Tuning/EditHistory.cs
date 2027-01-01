@@ -26,14 +26,24 @@ public sealed class EditHistory
     public void Apply(EditPlan plan, string label)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (plan.Changes.Count == 0)
+        Apply([plan], label);
+    }
+
+    /// <summary>Writes the plans of several items as one undo step; without any change it adds no step.</summary>
+    public void Apply(IReadOnlyList<EditPlan> plans, string label)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        var writes = plans.SelectMany(plan =>
+        {
+            var data = DataOf(plan.Item);
+            var cols = plan.Item is XdfTable table ? table.Z.Data.Cols : 1;
+            return plan.Changes.Select(change => new Write(data, change.Row * cols + change.Col, change.OldRaw, change.NewRaw));
+        }).ToList();
+        if (writes.Count == 0)
         {
             return;
         }
 
-        var data = DataOf(plan.Item);
-        var cols = plan.Item is XdfTable table ? table.Z.Data.Cols : 1;
-        var writes = plan.Changes.Select(change => new Write(data, change.Row * cols + change.Col, change.OldRaw, change.NewRaw)).ToList();
         var step = new Step(label, writes);
         Run(step, forward: true);
         _undo.Push(step);

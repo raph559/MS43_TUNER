@@ -52,7 +52,7 @@ public static class DiffCommand
                 error.WriteLine($"Warning: B is firmware {firmwareB.SoftwareId ?? "unknown"}, A is {firmwareA.SoftwareId ?? "unknown"}; items are compared at the same addresses.");
             }
 
-            output.Write(ComparisonText.Format(BinComparer.Compare(xdf, a, b), a.Name, b.Name, Path.GetFileName(xdfPath)));
+            output.Write(ComparisonText.Format(BinComparer.Compare(LiveTuning.SlotDefinitions.ForComparison(xdf, a, b), a, b), a.Name, b.Name, Path.GetFileName(xdfPath)));
             return 0;
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or System.Xml.XmlException)

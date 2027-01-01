@@ -102,9 +102,6 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
     public MapSwitchInfo? MapSwitch => _session?.MapSwitch;
     public bool HasMapSwitch => MapSwitch is not null;
     public int ActiveSlot => _session?.ActiveSlot ?? 1;
-    public bool IsSlot1 => ActiveSlot == 1;
-    public bool IsSlot2 => ActiveSlot == 2;
-    public bool IsSlot3 => ActiveSlot == 3;
 
     /// <summary>The ECU takes a slot change from the app.</summary>
     public bool OffersSlots => MapSwitch is { SupportsSelect: true };
@@ -804,9 +801,6 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(MapSwitch));
         OnPropertyChanged(nameof(HasMapSwitch));
         OnPropertyChanged(nameof(ActiveSlot));
-        OnPropertyChanged(nameof(IsSlot1));
-        OnPropertyChanged(nameof(IsSlot2));
-        OnPropertyChanged(nameof(IsSlot3));
         OnPropertyChanged(nameof(OffersSlots));
         OnPropertyChanged(nameof(CanSelectSlot));
         OnPropertyChanged(nameof(SlotText));

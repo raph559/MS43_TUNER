@@ -1,3 +1,5 @@
+using MS43Logger.Core.Tuning;
+
 namespace MS43Logger.Core.LiveTuning;
 
 /// <summary>What a slot's own item is about, in the order the app lists them.</summary>
@@ -200,6 +202,31 @@ public sealed class SlotLayout
         }
 
         return runs;
+    }
+
+    /// <summary>The bin as <paramref name="slot"/> has it: its own values at slot 1's places, where every item and reader looks.</summary>
+    public BinImage Seen(BinImage image, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        OverlayMapSwitch.ValidateSlot(slot);
+        if (slot == 1) return image;
+        var bytes = image.ToArray();
+        foreach (var range in _ranges) image.Bytes.Slice(slot == 2 ? range.Slot2 : range.Slot3, range.Bytes).CopyTo(bytes.AsSpan(range.Slot1));
+        return BinImage.FromBytes(bytes, image.Name);
+    }
+
+    /// <summary>
+    /// The reverse of <see cref="Seen"/>: <paramref name="seen"/>'s values of everything a slot has of its own, put where
+    /// <paramref name="slot"/> keeps them.
+    /// </summary>
+    public BinImage Placed(BinImage seen, int slot)
+    {
+        ArgumentNullException.ThrowIfNull(seen);
+        OverlayMapSwitch.ValidateSlot(slot);
+        if (slot == 1) return seen;
+        var bytes = seen.ToArray();
+        foreach (var range in _ranges) seen.Bytes.Slice(range.Slot1, range.Bytes).CopyTo(bytes.AsSpan(slot == 2 ? range.Slot2 : range.Slot3));
+        return BinImage.FromBytes(bytes, seen.Name);
     }
 
     private static SlotItem Single(string name, SlotTopic topic, int address, (int Slot2, int Slot3) bank, int offset) =>

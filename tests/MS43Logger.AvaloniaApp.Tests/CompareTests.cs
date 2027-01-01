@@ -56,9 +56,16 @@ public sealed class CompareTests : IDisposable
         Assert.Equal("Target ignition angle for RON98 during part and full load", entry.Description);
         Assert.Equal("Map, 20 × 16, °CRK, at 0x77315", entry.Detail);
 
-        Find.Named<ListBox>(window, "DiffList").ScrollIntoView(entry);
+        // Opening has asked for the current row first; once that is done the list goes to this one.
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
+        // The list only estimates where a row it has not drawn yet is, so the second call lands on it.
+        for (var i = 0; i < 2; i++)
+        {
+            Find.Named<ListBox>(window, "DiffList").ScrollIntoView(entry);
+            window.UpdateLayout();
+        }
+
         var row = window.GetVisualDescendants().OfType<Border>().First(border => border.Classes.Contains("crow") && border.DataContext is CompareRow { Title: "ip_iga_ron98_pl__n__maf" });
         ToolTip.SetIsOpen(row, true);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

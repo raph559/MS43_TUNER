@@ -890,7 +890,7 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
             readingXdf = true;
             BusyText = $"Reading {Path.GetFileName(xdfPath)}…";
             var xdf = await Task.Run(() => XdfDefinition.LoadFromFile(xdfPath));
-            var document = CalibrationDocument.FromParts(xdf, image, Path.GetFullPath(binPath));
+            var document = CalibrationDocument.Open(xdf, image, Path.GetFullPath(binPath));
             Attach(document, xdfPath);
         }
         catch (InvalidDataException error) when (!readingXdf)

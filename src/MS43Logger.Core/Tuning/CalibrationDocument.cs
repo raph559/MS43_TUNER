@@ -34,8 +34,12 @@ public sealed class CalibrationDocument
 
     public bool IsModified => Image.DiffRanges(Saved).Count > 0;
 
-    public static CalibrationDocument Open(string binPath, string xdfPath) =>
-        new(XdfDefinition.LoadFromFile(xdfPath), BinImage.Load(binPath), binPath);
+    /// <summary>Opens a bin through an XDF; a three-slot bin gets the items of slots 2 and 3 that the XDF lacks.</summary>
+    public static CalibrationDocument Open(string binPath, string xdfPath) => Open(XdfDefinition.LoadFromFile(xdfPath), BinImage.Load(binPath), binPath);
+
+    /// <summary>As <see cref="Open(string, string)"/>, with both files read already.</summary>
+    public static CalibrationDocument Open(XdfDefinition xdf, BinImage image, string? path) =>
+        FromParts(LiveTuning.SlotDefinitions.For(xdf, image), image, path);
 
     public static CalibrationDocument FromParts(XdfDefinition xdf, BinImage image, string? path) =>
         new(xdf ?? throw new ArgumentNullException(nameof(xdf)), image ?? throw new ArgumentNullException(nameof(image)), path);
