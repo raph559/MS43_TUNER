@@ -50,7 +50,11 @@ public sealed class CarApp
         Maps = new LiveMapsController(Fun);
         Write = new PermanentWriteController(Fun, Maps, new CarLinkWriteHost(Link, Fun), Path.Combine(files, "calibration"), action => _main.Post(action));
         Cursor = new LiveMapCursor(Maps, Link.Definition) { Watch = () => Link.Watch };
-        Link.SampleReceived += (_, sample) => _main.Post(() => Cursor.Push(sample));
+        Link.SampleReceived += (_, sample) =>
+        {
+            Cursor.Knock.Add(sample);                    // on the polling thread, with the app behind another one too
+            _main.Post(() => Cursor.Push(sample));
+        };
         Fun.SessionStopped += (_, _) => _main.Post(() => Link.QuietOverlay(true));
         Fun.SessionRestarted += (_, _) => _main.Post(() => Link.QuietOverlay(false));
         Link.LiveMaps = () => LiveMapsCell;

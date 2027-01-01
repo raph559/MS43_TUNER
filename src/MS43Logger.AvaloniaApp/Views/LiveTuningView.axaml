@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:MS43Logger.AvaloniaApp"
              xmlns:controls="using:MS43Logger.AvaloniaApp.Controls"
+             xmlns:views="using:MS43Logger.AvaloniaApp.Views"
              x:Class="MS43Logger.AvaloniaApp.Views.LiveTuningView"
              x:DataType="local:LiveTuningViewModel">
     <UserControl.Styles>
@@ -79,8 +80,9 @@
                 <TextBlock Name="LiveTuningBinDiffers" Classes="body" Text="{Binding BinDiffers}" TextWrapping="Wrap" />
             </DockPanel>
 
-            <WrapPanel Name="LiveTuningTools" DockPanel.Dock="Top" ItemSpacing="12" LineSpacing="8" IsEnabled="{Binding !IsReadOnly}"
-                       IsVisible="{Binding HasTableEditor}">
+            <!-- The knock marks are for reading, so their switch works while the maps are read-only too. -->
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="12" LineSpacing="8" IsVisible="{Binding HasTableEditor}">
+            <WrapPanel Name="LiveTuningTools" ItemSpacing="12" LineSpacing="8" IsEnabled="{Binding !IsReadOnly}">
                 <TextBox Name="LiveTuningValue" Width="120" Height="32" Classes="data13 commits" Watermark="Value" Text="{Binding ToolValue}" KeyDown="Value_KeyDown"
                          AutomationProperties.Name="Value">
                     <TextBox.InnerRightContent>
@@ -101,6 +103,8 @@
                     </StackPanel>
                 </Border>
             </WrapPanel>
+            <views:KnockSwitch Name="KnockSwitch" DataContext="{Binding LiveCursor}" />
+            </WrapPanel>
 
             <StackPanel DockPanel.Dock="Bottom" Spacing="4" Margin="0,12,0,0" IsVisible="{Binding HasTableEditor}">
                 <DockPanel IsVisible="{Binding Editor.Message, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -112,6 +116,7 @@
                     <controls:NumberText Value="{Binding Editor.ChangedText}" IsVisible="{Binding Editor.ChangedText, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Text="{Binding LiveCursor.Readout}" IsVisible="{Binding LiveCursor.Readout, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </WrapPanel>
+                <views:KnockKey Name="KnockKey" DataContext="{Binding LiveCursor}" />
             </StackPanel>
 
             <ScrollViewer Margin="0,16,0,0" HorizontalScrollBarVisibility="Auto">

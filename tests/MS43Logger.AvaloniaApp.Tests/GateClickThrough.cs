@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MS43Logger.AvaloniaApp.Controls;
 using MS43Logger.AvaloniaApp.Views;
+using MS43Logger.Core;
 using MS43Logger.Core.Performance;
 using MS43Logger.Core.Tests;
 using MS43Logger.Core.Tuning;
@@ -275,6 +276,13 @@ internal static class GateClickThrough
         tune.TogglePin(item);
         c.Press("OpenWindowButton", "opens the map in a window of its own", () => tune.MapWindows.Count == 1 && ReferenceEquals(tune.MapWindows[0].Table, item));
         tune.CloseMapWindows();
+
+        var frame = LivePayloads.Build(LiveFeed.Ms43x, LiveFeed.PartLoad,
+            [("N", 3000), ("MAFIGA", 4700), .. Enumerable.Range(1, 6).Select(cylinder => ($"IGAKNK{cylinder}", 120L))]);
+        tune.Knock.Record.Add(new LiveSample(DateTimeOffset.UtcNow, 0, LiveFeed.Ms43x.DecodePayload(frame), frame));
+        c.Press("KnockToggle", "marks the drive's knock on the ignition map and saves the choice",
+            () => tune.Settings.MarkKnock && tune.Editor!.Knock!.Cast<KnockCell>().Any(cell => cell.Retard > 0));
+        c.Press("ClearKnockButton", "forgets the drive's knock", () => tune.Knock.Record.IsEmpty && tune.Editor!.Knock!.Cast<KnockCell>().All(cell => cell.Samples == 0));
 
         var editor = tune.Editor!;
         double[,] Cells() => (double[,])editor.Values.Physical.Clone();

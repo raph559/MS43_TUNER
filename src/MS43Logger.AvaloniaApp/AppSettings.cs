@@ -89,6 +89,9 @@ public sealed class AppSettings
 
     public TrailMode CursorTrail { get; set; } = TrailMode.Short;
 
+    /// <summary>The knock marks on the ignition maps, off until switched on.</summary>
+    public bool MarkKnock { get; set; }
+
     public bool ReopenLastBin { get; set; } = true;
 
     public bool KeepBackup { get; set; } = true;

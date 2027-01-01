@@ -39,6 +39,7 @@ internal sealed class TuningPage
     private readonly EditText _input;
     private readonly MapGridView _grid;
     private bool _syncing, _busy, _axesAsked, _shown, _othersUnsent;
+    private string _axesText = string.Empty;
 
     public TuningPage(Activity activity, CarApp app)
     {
@@ -202,12 +203,23 @@ internal sealed class TuningPage
         if (!_shown) return;
         var state = _cursor.Tick();
         _grid.ShowVisited(_app.Settings.MarkVisited ? _cursor.Visited : null);
+        ShowKnock();
         _grid.ShowCursor(state);
         _chart.ShowCursor(state);
         var text = (_cursor.Text ?? string.Empty).Replace('−', '-');
         if (_live.Text != text) _live.Text = text;
         _live.SetTextColor(_cursor.TextIsLive ? Ui.NowText : Ui.Ink2);
         _ui.PostDelayed(PlaceEngine, 66);
+    }
+
+    /// <summary>The knock marks on an ignition map; with them on, the footer says the selected cell's in words.</summary>
+    private void ShowKnock()
+    {
+        var knock = _app.Settings.MarkKnock ? _cursor.KnockCells() : null;
+        _grid.ShowKnock(knock);
+        var text = knock is not null && !_asChart && _grid.Selection is { Rows: 1, Cols: 1 } cell && cell.Row0 < knock.GetLength(0) && cell.Col0 < knock.GetLength(1)
+            ? knock[cell.Row0, cell.Col0].Describe() : _axesText;
+        if (_axes.Text != text) _axes.Text = text;
     }
 
     /// <summary>Follows the controller: the map's state, the grid, what can be pressed.</summary>
@@ -265,7 +277,7 @@ internal sealed class TuningPage
             {
                 var z = values!.Table.Z.Units;
                 var cells = z.Length > 0 ? $"Cells: {z}" : "Cells";
-                _axes.Text = _maps.AxesRead
+                _axesText = _maps.AxesRead
                     ? $"{cells}   ·   Across: {Named(values.X.Units, "columns")}   ·   Down: {Named(values.Y.Units, "rows")}"
                     : $"{cells}   ·   The headings are row and column numbers until the axes are read from the ECU.";
                 _memory.Text = _maps.MemoryText;
@@ -331,6 +343,7 @@ internal sealed class TuningPage
         }
         if (_selection.Text != text) _selection.Text = text;
         if (_asChart) _chart.Show(live ? _maps.Values : null, _maps.FlashRaw, _maps.AxesRead, range);
+        ShowKnock();
     }
 
     /// <summary>
@@ -518,6 +531,17 @@ internal sealed class TuningPage
             _grid.Follow = _app.Settings.FollowEngine = !_grid.Follow;
             _app.SaveSettings();
         }));
+        if (_cursor.OffersKnock)
+        {
+            actions.Add((_app.Settings.MarkKnock ? "Stop marking knock" : "Mark where the ECU took timing back for knock", () =>
+            {
+                _app.Settings.MarkKnock = !_app.Settings.MarkKnock;
+                _app.SaveSettings();
+                ShowKnock();
+            }));
+            if (_app.Settings.MarkKnock && !_cursor.Knock.IsEmpty)
+                actions.Add(("Clear the knock marks", () => { _cursor.ClearKnock(); ShowKnock(); }));
+        }
         if (_app.Settings.MarkVisited && _cursor.Visited is not null)
             actions.Add(("Clear the marks of where the engine has been", () => _cursor.ClearVisited()));
         actions.Add(("Put this map back to flashed, here only", () => { _maps.ResetToFlash(); Refresh(); }));

@@ -37,6 +37,7 @@ internal sealed class MapGridView : View
     private (int Row, int Col)? _anchor;
     private MS43Logger.Mobile.MapCursorState? _cursor;
     private bool[,]? _visited;
+    private KnockCell[,]? _knock;
     private readonly Paint _hintText = new(PaintFlags.AntiAlias) { TextAlign = Paint.Align.Center };
     // The counts drawn last, where a tap scrolls: up, down, left, right; empty when nothing is hidden that way.
     private readonly RectF[] _hints = [new(), new(), new(), new()];
@@ -71,6 +72,18 @@ internal sealed class MapGridView : View
     {
         if (ReferenceEquals(visited, _visited)) return;
         _visited = visited;
+        Invalidate();
+    }
+
+    /// <summary>
+    /// The drive's knock on each cell, null for none: an amber bar along the lower edge in a Pane casing, thick where knock
+    /// started and thin where timing was only still held back, as long as the degrees taken back. A cell driven without any
+    /// has the visited bar.
+    /// </summary>
+    public void ShowKnock(KnockCell[,]? knock)
+    {
+        if (ReferenceEquals(knock, _knock)) return;
+        _knock = knock;
         Invalidate();
     }
 
@@ -328,7 +341,12 @@ internal sealed class MapGridView : View
                 var ink = InkOn(_colours[r, c]);
                 _text.Color = ink;
                 canvas.DrawText(_labels[r, c], left + _cellW / 2, top + _cellH / 2 + baseline, _text);
-                if (_visited is { } visited && r < visited.GetLength(0) && c < visited.GetLength(1) && visited[r, c])
+                var knock = _knock is { } marks && r < marks.GetLength(0) && c < marks.GetLength(1) ? marks[r, c] : default;
+                if (knock.Retard > 0)
+                {
+                    DrawKnock(canvas, knock, left + gutter + 8 * d, left + _cellW - gutter - 8 * d, top + _cellH - gutter - 2.5f * d);
+                }
+                else if (knock.Samples > 0 || _visited is { } visited && r < visited.GetLength(0) && c < visited.GetLength(1) && visited[r, c])
                 {
                     // The engine has been on this cell: a bar along its lower edge, in the number's ink.
                     _fill.Color = ink;
@@ -407,6 +425,20 @@ internal sealed class MapGridView : View
         }
 
         DrawHints(canvas, values);
+    }
+
+    /// <summary>The retard whose bar is as long as the cell, as on the desktop: a knock takes back about 3°, a hard one 9°.</summary>
+    private const float KnockFull = 9;
+
+    private void DrawKnock(Canvas canvas, KnockCell knock, float left, float right, float bottom)
+    {
+        var d = _density;
+        var high = (knock.Starts > 0 ? 5 : 2.5f) * d;
+        var wide = Math.Max(8 * d, (right - left) * Math.Min(1, (float)knock.Retard / KnockFull));
+        _fill.Color = Ui.Pane;
+        canvas.DrawRect(left - 1.5f * d, bottom - high - 1.5f * d, left + wide + 1.5f * d, bottom + 1.5f * d, _fill);
+        _fill.Color = Ui.Caution;
+        canvas.DrawRect(left, bottom - high, left + wide, bottom, _fill);
     }
 
     /// <summary>

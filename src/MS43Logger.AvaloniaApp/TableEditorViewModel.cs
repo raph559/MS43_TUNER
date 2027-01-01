@@ -38,6 +38,7 @@ public sealed class TableEditorViewModel : ViewModelBase, IDisposable
     private EditAxis _axis = EditAxis.XY;
     private string? _message;
     private LiveCursorState? _live;
+    private KnockCell[,]? _knock;
     private (int Row, int Col) _active;
     private MapColourRange _colourRange;
     private string _typedText = string.Empty;
@@ -230,6 +231,9 @@ public sealed class TableEditorViewModel : ViewModelBase, IDisposable
 
     /// <summary>The engine's position on this table while the logger runs; null when there is none to show.</summary>
     public LiveCursorState? Live { get => _live; set => SetField(ref _live, value); }
+
+    /// <summary>What the drive did about knock on each cell, while the marks are on and this is an ignition map; null otherwise.</summary>
+    public KnockCell[,]? Knock { get => _knock; set => SetField(ref _knock, value); }
 
     /// <summary>The value's units; a one-column table of this XDF keeps them on its column axis when Z has none.</summary>
     public string Units => Table.Z.Units.Length > 0 ? Table.Z.Units : Values.Cols == 1 ? Values.X.Units : string.Empty;

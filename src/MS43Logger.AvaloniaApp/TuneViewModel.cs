@@ -96,7 +96,8 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
 
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _time = time;
-        LiveCursor = new LiveCursorController(time);
+        Knock = new KnockMarks(settings);
+        LiveCursor = new LiveCursorController(time) { Knock = Knock };
         _errorMessage = settings.LoadProblem;
     }
 
@@ -215,6 +216,9 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
 
     /// <summary>Places the logger's latest sample on the table shown.</summary>
     public LiveCursorController LiveCursor { get; }
+
+    /// <summary>The knock marks of every ignition map in the app.</summary>
+    public KnockMarks Knock { get; }
 
     public ObservableCollection<RailEntry> Rail { get; } = new();
 
@@ -657,6 +661,9 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
     /// <summary>The grid's editor: A's, or a read-only B or A − B over the same cells and selection.</summary>
     public TableEditorViewModel? ShownEditor => GridView != "a" && _compareGrid is not null ? _compareGrid : Editor;
 
+    /// <summary>The grid shows this bin's own map, not B or A − B: the one the knock marks are drawn on.</summary>
+    public bool ShowsOwnGrid => ReferenceEquals(ShownEditor, Editor);
+
     /// <summary>Where B's breakpoints differ from A's (cells are compared position by position), as the Compare tab says it.</summary>
     public string? CompareAxisNote => _comparison is { Axes.Count: > 0 } compared ? string.Join(" ", compared.Axes.Select(axis => axis.Describe())) : null;
 
@@ -778,7 +785,7 @@ public sealed class TuneViewModel : ViewModelBase, ISidePanel
         }
 
         old?.Dispose();
-        foreach (var name in new[] { nameof(ShownEditor), nameof(ShowsCompare), nameof(ShowsCompareGrid), nameof(ShowsUseB), nameof(ShowsDeltaMode), nameof(CompareStripText), nameof(CompareText), nameof(CompareAxisNote) })
+        foreach (var name in new[] { nameof(ShownEditor), nameof(ShowsOwnGrid), nameof(ShowsCompare), nameof(ShowsCompareGrid), nameof(ShowsUseB), nameof(ShowsDeltaMode), nameof(CompareStripText), nameof(CompareText), nameof(CompareAxisNote) })
         {
             OnPropertyChanged(name);
         }

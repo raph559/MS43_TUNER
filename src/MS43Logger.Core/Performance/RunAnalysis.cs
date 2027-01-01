@@ -10,7 +10,7 @@ namespace MS43Logger.Core.Performance;
 public static class RunAnalysis
 {
     // Retard rising this much between two samples is a knock event; a cylinder reaching it is flagged.
-    private const double KnockStep = 0.75;
+    private const double KnockStep = Tuning.KnockRecord.StartStep;
     private const double GapSeconds = 0.3;
     private const double SlowRate = 10;
     private const double AdviceRate = 15;

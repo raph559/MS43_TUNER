@@ -47,6 +47,11 @@ public sealed class LiveCursorController : ViewModelBase
     private string? _use;
     private string? _useDetail;
     private bool _useIsDim;
+    private KnockMarks? _knock;
+    private KnockCell[,]? _knockCells;
+    private string? _knockText;
+    private int _knockVersion;
+    private DateTimeOffset _knockAt;
     private uint? _watchFor;
     private byte _watchCount;
     private DateTimeOffset _watchCountAt;
@@ -55,6 +60,93 @@ public sealed class LiveCursorController : ViewModelBase
     {
         _time = time ?? TimeProvider.System;
         _start = _time.GetUtcNow();
+    }
+
+    /// <summary>How often the knock marks follow a drive: they gather over minutes, so they need no more.</summary>
+    public static readonly TimeSpan KnockInterval = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The app's knock marks, shared by every screen that shows a map.</summary>
+    public KnockMarks? Knock
+    {
+        get => _knock;
+        init
+        {
+            _knock = value;
+            if (value is not null)
+            {
+                value.PropertyChanged += OnKnockChanged;
+            }
+        }
+    }
+
+    /// <summary>The table is an ignition map over engine speed and load: one the marks can be shown on.</summary>
+    public bool OffersKnock => _knock is not null && KnockRecord.Fits(Binding);
+
+    /// <summary>The marks are on and this table takes them.</summary>
+    public bool ShowsKnock
+    {
+        get => OffersKnock && _knock!.IsOn;
+        set
+        {
+            if (_knock is not null && OffersKnock)
+            {
+                _knock.IsOn = value;
+            }
+        }
+    }
+
+    /// <summary>There is something for Clear to forget.</summary>
+    public bool HasKnockSamples => _knock is { Record.IsEmpty: false };
+
+    /// <summary>The active cell's knock in words; null while the marks are off.</summary>
+    public string? KnockText { get => _knockText; private set => SetField(ref _knockText, value); }
+
+    /// <summary>The screen is gone for good (a closed map window): nothing keeps this controller alive.</summary>
+    public void Release()
+    {
+        if (_knock is not null)
+        {
+            _knock.PropertyChanged -= OnKnockChanged;
+        }
+    }
+
+    private void OnKnockChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => RefreshKnock();
+
+    private void RefreshKnock()
+    {
+        if (_knock is null)
+        {
+            return;
+        }
+
+        _knockVersion = _knock.Record.Version;
+        _knockAt = _time.GetUtcNow();
+        _knockCells = ShowsKnock ? _knock.Record.On(Binding) : null;
+        if (_editor is not null)
+        {
+            _editor.Knock = _knockCells;
+        }
+
+        SayKnock();
+        OnPropertyChanged(nameof(OffersKnock));
+        OnPropertyChanged(nameof(ShowsKnock));
+        OnPropertyChanged(nameof(HasKnockSamples));
+    }
+
+    private void SayKnock()
+    {
+        var (row, col) = _editor?.ActiveCell ?? default;
+        KnockText = _knockCells is not { } cells ? null
+            : !HasKnockSamples ? "Nothing driven yet: connect, and the cells fill as the engine reaches them."
+            : row < cells.GetLength(0) && col < cells.GetLength(1) ? cells[row, col].Describe() : null;
+    }
+
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TableEditorViewModel.ActiveCell) && _knockCells is not null)
+        {
+            SayKnock();
+        }
     }
 
     /// <summary>The app's one V9 watch: told when this controller's table comes to the front or leaves the screen.</summary>
@@ -142,9 +234,16 @@ public sealed class LiveCursorController : ViewModelBase
             if (_editor is not null)
             {
                 _editor.Live = null;
+                _editor.Knock = null;
+                _editor.PropertyChanged -= OnEditorChanged;
             }
 
             _editor = editor;
+            if (editor is not null)
+            {
+                editor.PropertyChanged += OnEditorChanged;
+            }
+
             _trail?.Clear();
             Rebind();
             if (editor is not null && IsVisible) Coordinator?.Activate(this);
@@ -188,6 +287,11 @@ public sealed class LiveCursorController : ViewModelBase
 
     public void Tick()
     {
+        if (IsVisible && ShowsKnock && _knock!.Record.Version != _knockVersion && _time.GetUtcNow() - _knockAt >= KnockInterval)
+        {
+            RefreshKnock();
+        }
+
         if (!IsVisible || _editor is not { } editor || _sample is not { } sample || sample.Payload.IsEmpty)
         {
             return;
@@ -358,6 +462,8 @@ public sealed class LiveCursorController : ViewModelBase
         {
             ShowIdleReadout();
         }
+
+        RefreshKnock();
     }
 
     private LiveInputMap? MapFor(CalibrationDocument document)

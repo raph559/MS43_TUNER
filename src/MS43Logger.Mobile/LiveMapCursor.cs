@@ -47,6 +47,10 @@ public sealed class LiveMapCursor
     private byte _watchCount;
     private DateTimeOffset _watchCountAt;
     private readonly Dictionary<int, bool[,]> _visited = new();
+    private LiveTableBinding? _knockFor;
+    private KnockCell[,]? _knockCells;
+    private int _knockVersion;
+    private DateTimeOffset _knockAt;
 
     public LiveMapCursor(LiveMapsController maps, AdxDefinition definition, TimeProvider? time = null)
     {
@@ -104,6 +108,32 @@ public sealed class LiveMapCursor
         if (!_visited.TryGetValue(entry.Index, out var cells) || cells.GetLength(0) != physical.GetLength(0) || cells.GetLength(1) != physical.GetLength(1))
             _visited[entry.Index] = cells = new bool[physical.GetLength(0), physical.GetLength(1)];
         foreach (var cell in fix.Cells) cells[cell.Row, cell.Col] = true;
+    }
+
+    /// <summary>How often the knock marks follow a drive: they gather over minutes, so they need no more.</summary>
+    public static readonly TimeSpan KnockInterval = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Where the drive knocked. Every sample goes in, whatever screen is in front and whether the marks are on.</summary>
+    public KnockRecord Knock { get; } = new();
+
+    /// <summary>The map shown is an ignition map over engine speed and load: one the knock marks can be drawn on.</summary>
+    public bool OffersKnock => KnockRecord.Fits(Bind());
+
+    /// <summary>The knock marks on the map shown, the same array until they change; null for a map that takes none.</summary>
+    public KnockCell[,]? KnockCells()
+    {
+        var binding = Bind();
+        var now = _time.GetUtcNow();
+        if (ReferenceEquals(binding, _knockFor) && (Knock.Version == _knockVersion || now - _knockAt < KnockInterval)) return _knockCells;
+        (_knockFor, _knockVersion, _knockAt) = (binding, Knock.Version, now);
+        return _knockCells = Knock.On(binding);
+    }
+
+    /// <summary>Forgets the knock seen so far, on every map; the marks go at once.</summary>
+    public void ClearKnock()
+    {
+        Knock.Clear();
+        _knockFor = null;
     }
 
     /// <summary>The data address of the map shown, as the watch takes it; null without one.</summary>

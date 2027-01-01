@@ -114,6 +114,8 @@ internal sealed class SettingsPage
             settings.FollowEngine, on => { settings.FollowEngine = on; Changed(); });
         Toggle("Mark the cells the engine has been on", "A bar under every cell the engine's position crossed while the Live tuning tab was in front, since the app started. More clears them.",
             settings.MarkVisited, on => { settings.MarkVisited = on; Changed(); });
+        Toggle("Mark knock on the ignition maps", "An amber bar under every cell where the ECU took timing back for knock, from the whole drive since the app started: thick where knock started, thin where timing was only still held back, longer for more degrees. More clears them.",
+            settings.MarkKnock, on => { settings.MarkKnock = on; Changed(); });
         Info("Kept edits").Text = "Edits to maps and Fun settings are kept when the key goes off, and come back unsent at the next connect. File: " + app.KeptEditsPath;
         var permanentRow = Row("Make my edits permanent", "Writes the edited maps into the ECU's calibration, with a backup on this device first. Also finishes a write that was cut, and restores a backup. Backups: " + app.Write.BackupFolder);
         permanentRow.AddView(Ui.Button(c, "Open…", () => PermanentDialog.Show(_activity, app)), Ui.Wrap(c));

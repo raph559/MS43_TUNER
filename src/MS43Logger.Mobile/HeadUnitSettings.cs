@@ -47,6 +47,9 @@ public sealed class HeadUnitSettings
     /// <summary>Live tuning: the cells the engine has been on are marked on the grid.</summary>
     public bool MarkVisited { get; set; }
 
+    /// <summary>Live tuning: on an ignition map, the cells where the ECU took timing back for knock are marked.</summary>
+    public bool MarkKnock { get; set; }
+
     /// <summary>A pull's own band by preset ("pull-3": [2500, 6000]); a preset without one runs over its usual band.</summary>
     public Dictionary<string, double[]> PullBands { get; set; } = new();
 

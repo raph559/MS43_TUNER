@@ -31,6 +31,7 @@ public sealed class MapWindowViewModel : ViewModelBase
         LiveCursor = new LiveCursorController(time)
         {
             AutoTick = tune.LiveCursor.AutoTick, Trail = tune.LiveCursor.Trail, Coordinator = tune.LiveCursor.Coordinator, IsVisible = true,
+            Knock = tune.Knock,
         };
         LiveCursor.Bind(tune.Document, Editor);
         tune.Undos.Changed += OnUndosChanged;
@@ -118,6 +119,7 @@ public sealed class MapWindowViewModel : ViewModelBase
         _tune.PropertyChanged -= OnTuneChanged;
         LiveCursor.Clear();
         LiveCursor.Bind(null, null);
+        LiveCursor.Release();
         Editor.Dispose();
         Closed?.Invoke(this, EventArgs.Empty);
     }

@@ -90,6 +90,8 @@ public sealed class ShellViewModel : ViewModelBase
             }
         };
 
+        // Every sample, whatever tab is shown and whether the marks are on: they say where the whole drive knocked.
+        live.SampleShown += (_, sample) => tune.Knock.Record.Add(sample);
         live.SampleShown += (_, sample) => tune.PushSample(sample, live.CurrentDefinition);
         live.SampleShown += (_, sample) => LiveTuning.Push(sample, live.CurrentDefinition);
         // On every tab, so a run survives switching tabs; Live has already fed its warm-up monitor the same frame.

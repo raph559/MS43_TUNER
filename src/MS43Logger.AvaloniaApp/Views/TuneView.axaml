@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:MS43Logger.AvaloniaApp"
              xmlns:controls="using:MS43Logger.AvaloniaApp.Controls"
+             xmlns:views="using:MS43Logger.AvaloniaApp.Views"
              xmlns:core="using:MS43Logger.Core.Tuning"
              x:Class="MS43Logger.AvaloniaApp.Views.TuneView"
              x:DataType="local:TuneViewModel">
@@ -339,7 +340,7 @@
         <!-- Pane: title row, banners, toolbar, then the item -->
         <Border Name="PaneHost" Grid.Column="1" Background="{DynamicResource PaneBrush}">
             <DockPanel Name="TunePane">
-                <Grid Name="TitleRow" DockPanel.Dock="Top" Height="32" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto"
+                <Grid Name="TitleRow" DockPanel.Dock="Top" Height="32" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto"
                       IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <controls:ItemGlyph Kind="{Binding SelectedKind}" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}" />
                     <TextBlock Name="ItemTitle" Grid.Column="1" Classes="mono13" Text="{Binding SelectedItem.Title, FallbackValue=''}" VerticalAlignment="Center"
@@ -350,21 +351,23 @@
                     <Border Name="ReadOnlyChip" Grid.Column="3" Classes="chip" Margin="0,0,8,0" VerticalAlignment="Center" IsVisible="{Binding IsReadOnlyItem}">
                         <TextBlock Text="Read-only" />
                     </Border>
+                    <!-- How the map is shown, not an edit: with its name, so it takes no line of its own over the grid. -->
+                    <views:KnockSwitch Name="KnockSwitch" Grid.Column="4" Margin="0,0,8,0" DataContext="{Binding LiveCursor}" />
                     <!-- TunerPro's table windows: a map, curve or axis opens in a window of its own, any number at once. -->
                     <!-- Icon only, so the row keeps its room for long ids at 1024 px (a double-click in the rail does the same). -->
-                    <Button Name="OpenWindowButton" Grid.Column="4" Classes="quiet icon" Click="OpenWindow_Click" VerticalAlignment="Center" Margin="0,0,4,0"
+                    <Button Name="OpenWindowButton" Grid.Column="5" Classes="quiet icon" Click="OpenWindow_Click" VerticalAlignment="Center" Margin="0,0,4,0"
                             ToolTip.Tip="Open in window" AutomationProperties.Name="Open in window"
                             IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}">
                         <controls:StrokeIcon Data="{StaticResource Icon.OpenWindow}" />
                     </Button>
-                    <Button Name="PinButton" Grid.Column="5" Classes="quiet" Click="Pin_Click" VerticalAlignment="Center" ToolTip.Tip="Pin to the top of the rail"
+                    <Button Name="PinButton" Grid.Column="6" Classes="quiet" Click="Pin_Click" VerticalAlignment="Center" ToolTip.Tip="Pin to the top of the rail"
                             AutomationProperties.Name="{Binding PinText}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <controls:StrokeIcon Data="{StaticResource Icon.Pin}" Width="14" Height="14" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding PinText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Name="DetailsToggle" Grid.Column="6" Classes="quiet" Content="Details" Click="Details_Click" VerticalAlignment="Center"
+                    <Button Name="DetailsToggle" Grid.Column="7" Classes="quiet" Content="Details" Click="Details_Click" VerticalAlignment="Center"
                             ToolTip.Tip="Edit limits, surface, details and colour scale" />
                 </Grid>
                 <!-- Info lines under the title: inline, the info icon, no box. -->
@@ -526,6 +529,16 @@
                                 <controls:NumberText Name="KeyCompare" Value="{Binding CompareText}" IsVisible="{Binding CompareText, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                 <controls:NumberText Name="KeyUndo" Value="{Binding UndoTip}" IsVisible="{Binding CanUndo}" />
                             </WrapPanel>
+                            <!-- Not under B or A − B, which carry no marks. -->
+                            <Panel>
+                                <Panel.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="LiveCursor.ShowsKnock" />
+                                        <Binding Path="ShowsOwnGrid" />
+                                    </MultiBinding>
+                                </Panel.IsVisible>
+                                <views:KnockKey Name="KnockKey" DataContext="{Binding LiveCursor}" />
+                            </Panel>
                         </StackPanel>
                     </controls:TableLayout>
 

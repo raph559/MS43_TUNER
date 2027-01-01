@@ -72,6 +72,42 @@ public sealed class LiveMapCursorTests
         new(time.GetUtcNow(), 0, [], new PayloadMaker(Definition).Drive(3000, floored: true), Watch: record, WatchedAddress: watched);
 
     [Fact]
+    public async Task KnockOfTheWholeDriveIsMarkedOnAnIgnitionMap()
+    {
+        var (cursor, maps, time, _) = await Connected();
+        var maker = new PayloadMaker(Definition);
+        var index = 0;
+        void Drive(double rpm, double cylinder3)
+        {
+            var payload = maker.Drive(rpm, floored: true);
+            maker.Set(payload, "IGAKNK3", -cylinder3);
+            time.Advance(0.026);
+            cursor.Knock.Add(new LiveSample(time.GetUtcNow(), index++, Definition.DecodePayload(payload), payload));
+        }
+
+        // Before the tab was ever in front, and with the marks off: nothing of the drive is lost.
+        Drive(3000, 0);
+        Drive(3000, 3);
+        await maps.SelectAsync(0);
+        cursor.IsVisible = true;
+        cursor.Tick();
+        Assert.True(cursor.OffersKnock);
+        var cells = cursor.KnockCells()!;
+        Assert.Equal((2, 1, 3d, 3), cells.Cast<KnockCell>().Where(cell => cell.Samples > 0).Select(cell => (cell.Samples, cell.Starts, cell.Retard, cell.Cylinder)).Single());
+
+        // The grid gets the same array until the marks change, and four new ones a second at most.
+        Assert.Same(cells, cursor.KnockCells());
+        Drive(3000, 3);
+        Assert.Same(cells, cursor.KnockCells());
+        time.Advance(0.3);
+        Assert.Equal(3, cursor.KnockCells()!.Cast<KnockCell>().Sum(cell => cell.Samples));
+
+        cursor.ClearKnock();
+        Assert.Equal(0, cursor.KnockCells()!.Cast<KnockCell>().Sum(cell => cell.Samples));
+        Assert.False(new HeadUnitSettings().MarkKnock);
+    }
+
+    [Fact]
     public async Task ASampleIsPlacedWhereAWholeBinPlacesIt()
     {
         var (cursor, maps, time, image) = await Connected();

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:MS43Logger.AvaloniaApp"
         xmlns:controls="using:MS43Logger.AvaloniaApp.Controls"
+        xmlns:views="using:MS43Logger.AvaloniaApp.Views"
         x:Class="MS43Logger.AvaloniaApp.Views.MapWindow"
         x:DataType="local:MapWindowViewModel"
         Title="{Binding Title}"
@@ -51,7 +52,7 @@
         <!-- The header stands in for the title bar, as on the main window: its background moves the window. -->
         <Border Name="TitleBar" Height="48" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
                 Padding="16,0,146,0" PointerPressed="TitleBar_PointerPressed">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
                 <controls:ItemGlyph Kind="{Binding Kind}" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}" />
                 <TextBlock Name="ItemTitle" Grid.Column="1" Classes="mono13" Text="{Binding Title}" VerticalAlignment="Center" Foreground="{DynamicResource Ink1Brush}" />
                 <!-- Capped, so a long XDF description does not set the window's opening width: the grid does. -->
@@ -61,6 +62,7 @@
                 <Border Name="ReadOnlyChip" Grid.Column="3" Classes="chip" VerticalAlignment="Center" IsVisible="{Binding IsReadOnlyItem}">
                     <TextBlock Text="Read-only" />
                 </Border>
+                <views:KnockSwitch Name="KnockSwitch" Grid.Column="4" Margin="0,0,8,0" DataContext="{Binding LiveCursor}" />
             </Grid>
         </Border>
 
@@ -158,6 +160,7 @@
                         </StackPanel>
                         <controls:NumberText Name="KeyUndo" Value="{Binding UndoTip}" IsVisible="{Binding CanUndo}" />
                     </WrapPanel>
+                    <views:KnockKey Name="KnockKey" DataContext="{Binding LiveCursor}" />
                 </StackPanel>
             </controls:TableLayout>
         </DockPanel>

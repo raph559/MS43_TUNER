@@ -325,6 +325,8 @@ public sealed class MapGrid : Control
         var night = ThemeBrushes.IsNight(this);
         var range = editor.ColourRange;
         var largest = values.Physical.Cast<double>().Where(double.IsFinite).Select(Math.Abs).DefaultIfEmpty(0).Max();
+        var knock = editor.Knock;
+        var caution = ThemeBrushes.Color(this, "CautionBrush");
         var flashAt = IsFlashing ? (DateTime.UtcNow - _flashStart).TotalMilliseconds / FlashTime.TotalMilliseconds : 1;
 
         for (var r = 0; r < values.Rows; r++)
@@ -368,7 +370,14 @@ public sealed class MapGrid : Control
                     Hatch(context, shape, fillColour);
                 }
 
-                Text(context, CellText(r, c), data, 12, text, bounds, 0.5);
+                // The knock marks sit under the number, which moves up to leave them their line.
+                var mark = knock is not null && r < knock.GetLength(0) && c < knock.GetLength(1) ? knock[r, c] : default;
+                Text(context, CellText(r, c), data, 12, text, knock is null ? bounds : bounds.Translate(new Vector(0, -2)), 0.5);
+                if (mark.Samples > 0)
+                {
+                    DrawKnock(context, mark, bounds, text, caution, pane);
+                }
+
                 if (editor.ChangedCells.Contains((r, c)))
                 {
                     Mark(context, editor.Mark, bounds, text);
@@ -530,6 +539,29 @@ public sealed class MapGrid : Control
         var row = fix.Row?.Clamped ?? 0;
         var col = fix.Col?.Clamped ?? 0;
         return new Point(col < 0 ? first.Left : col > 0 ? last.Right : at.X, row < 0 ? first.Top : row > 0 ? last.Bottom : at.Y);
+    }
+
+    /// <summary>The retard whose mark is as long as the cell; a knock on this engine takes back about 3°, a hard one 9°.</summary>
+    private const double KnockFull = 9;
+
+    /// <summary>
+    /// A cell's knock mark along its lower edge: a Caution stripe in a Pane casing, 4 px where knock started and 2 px where timing
+    /// was only still held back, as long as the degrees taken back. A cell driven without any is a hairline in the number's ink.
+    /// </summary>
+    private static void DrawKnock(DrawingContext context, KnockCell mark, Rect cell, Color ink, Color caution, Color pane)
+    {
+        const double Inset = 6, Bottom = 3;
+        var room = Math.Max(0, cell.Width - 2 * Inset);
+        if (mark.Retard <= 0)
+        {
+            context.DrawRectangle(new SolidColorBrush(ink), null, new Rect(cell.Left + Inset, cell.Bottom - Bottom - 1, room, 1));
+            return;
+        }
+
+        var height = mark.Starts > 0 ? 4 : 2;
+        var bar = new Rect(cell.Left + Inset, cell.Bottom - Bottom - height + 1, Math.Max(6, room * Math.Min(1, mark.Retard / KnockFull)), height);
+        context.DrawRectangle(new SolidColorBrush(pane), null, bar.Inflate(1));
+        context.DrawRectangle(new SolidColorBrush(caution), null, bar);
     }
 
     // Storage limit: 1 px Fill lines every 4 px at 45 degrees on Pane, inside the cell's shape.

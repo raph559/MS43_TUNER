@@ -75,7 +75,7 @@ public sealed class LiveTuningViewModel : ViewModelBase, IDisposable
         _sessionFactory = sessionFactory ?? (line => new LiveTuningSession(line));
         Maps = new ObservableCollection<LiveMapRow>(OverlayContract.Maps.Select(map => new LiveMapRow(this, map)));
         LimiterGears = new ObservableCollection<LimiterRpmRow>(Enumerable.Range(0, 6).Select(i => new LimiterRpmRow(i)));
-        LiveCursor = new LiveCursorController(time);
+        LiveCursor = new LiveCursorController(time) { Knock = tune.Knock };
         _live.LineChanged += OnLineChanged;
         _tune.PropertyChanged += OnTuneChanged;
         _selected = Maps[0];

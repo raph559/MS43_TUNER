@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:MS43Logger.AvaloniaApp"
+             x:Class="MS43Logger.AvaloniaApp.Views.KnockSwitch"
+             x:DataType="app:LiveCursorController"
+             IsVisible="{Binding OffersKnock}">
+    <!-- The knock marks' switch, only beside an ignition map's name; what the marks mean and Clear are under the grid (KnockKey). -->
+    <ToggleSwitch Name="KnockToggle" IsChecked="{Binding ShowsKnock}" OnContent="Knock" OffContent="Knock" VerticalAlignment="Center"
+                  AutomationProperties.Name="Mark knock on the map"
+                  ToolTip.Tip="Mark the cells where the ECU took timing back for knock, from what was driven since the app started. The map's values stay as they are." />
+</UserControl>
