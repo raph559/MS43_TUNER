@@ -47,12 +47,13 @@ public class LiveTuningViewTests
     }
 
     [AvaloniaFact]
-    public void ReadOnly_ShowsTheReason_AndDisablesTheGrid()
+    public void ReadOnly_ShowsTheReason_AndNoGrid()
     {
         var (window, _) = Shown();
         Assert.True(Find.Named<Control>(window, "LiveTuningReadOnly").IsEffectivelyVisible);
         Assert.Equal("Not connected.", Find.Named<TextBlock>(window, "LiveTuningReadOnlyText").Text);
-        Assert.False(Find.Named<MapGrid>(window, "LiveTuningGrid").IsEffectivelyEnabled);
+        // No map to edit before the ECU's are known: the grid is not even on the screen.
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<MapGrid>(), grid => grid is { Name: "LiveTuningGrid", IsEffectivelyVisible: true });
         Assert.False(Find.Named<Button>(window, "LiveTuningSend").IsEffectivelyEnabled);
     }
 }

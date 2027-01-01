@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
 using MS43Logger.AvaloniaApp.Views;
 using MS43Logger.Core;
+using MS43Logger.Core.LiveTuning;
 using MS43Logger.Core.Tests;
 using MS43Logger.Core.Tuning;
 
@@ -61,6 +62,19 @@ internal static class GateScreens
         yield return new GateState("compare", "map", () => Compare(compare => compare.Selected = Item(compare, "ip_iga_ron98_pl__n__maf")));
         yield return new GateState("compare", "value", () => Compare(compare => compare.Selected = Item(compare, "c_lc_n_max")));
         yield return new GateState("compare", "bytes", () => Compare(compare => compare.ShowBytes()));
+
+        // Fun on a made-up three-slot bin of firmware 0.7, then on a simulated ECU that runs it; Live tuning without and with one.
+        foreach (var feature in new[] { FunFeatures.Pops, FunFeatures.Blip, FunFeatures.LaunchControl, FunFeatures.Hardcut })
+        {
+            yield return new GateState("fun", "bin-" + feature, () => ThreeSlots(ShellViewModel.FunTab, connected: false, shell => Feature(shell, feature)));
+        }
+
+        yield return new GateState("fun", "live-pops", () => ThreeSlots(ShellViewModel.FunTab, connected: true, shell => Feature(shell, FunFeatures.Pops)));
+        yield return new GateState("fun", "live-hardcut", () => ThreeSlots(ShellViewModel.FunTab, connected: true, shell => Feature(shell, FunFeatures.Hardcut)));
+        yield return new GateState("livetuning", "none", () => Shell(shell => shell.SelectedTab = ShellViewModel.LiveTuningTab));
+        yield return new GateState("livetuning", "map", () => ThreeSlots(ShellViewModel.LiveTuningTab, connected: true, shell => shell.LiveTuning.Selected = shell.LiveTuning.Maps[0]));
+        yield return new GateState("livetuning", "settings", () => ThreeSlots(ShellViewModel.LiveTuningTab, connected: true,
+            shell => shell.LiveTuning.Selected = shell.LiveTuning.Maps[OverlaySettings.Pops]));
 
         yield return new GateState("settings", "saved", () => Shell(_ => { }, settings: true));
         yield return new GateState("settings", "notsaved", NotSaved);
@@ -122,6 +136,7 @@ internal static class GateScreens
     public static void Close(GateWindow opened)
     {
         opened.Shell.Performance.Run.Discard();
+        opened.Shell.LiveTuning.Dispose();
         opened.Window.Close();
         Dispatcher.UIThread.RunJobs();
     }
@@ -159,6 +174,26 @@ internal static class GateScreens
         Dispatcher.UIThread.RunJobs();
         select(shell.Compare);
         return Sized(new GateWindow(window, shell, time));
+    }
+
+    private static void Feature(ShellViewModel shell, string key) => shell.Fun.Selected = shell.Fun.Features.Single(feature => feature.Key == key);
+
+    private static async Task<GateWindow?> ThreeSlots(string tab, bool connected, Action<ShellViewModel> arrange)
+    {
+        var bytes = CompareSlotsTests.Bin();
+        var path = Path.Combine(TestShell.NewFolder(), "three-slots.bin");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        var opened = (await Shell(shell => shell.SelectedTab = tab))!;
+        await opened.Shell.Tune.OpenAsync(path, CompareSlotsTests.BundledXdf());
+        if (connected)
+        {
+            await opened.Shell.LiveTuning.AttachLine(FakeOverlayEcu.MapSwitchFw07((byte[])bytes.Clone()));
+        }
+
+        arrange(opened.Shell);
+        Dispatcher.UIThread.RunJobs();
+        return opened;
     }
 
     private static Task<GateWindow?> Shell(Action<ShellViewModel> arrange, bool settings = false, AppSettings? saved = null) =>

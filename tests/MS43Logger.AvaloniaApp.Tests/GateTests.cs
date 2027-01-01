@@ -188,7 +188,9 @@ public sealed class GateTests
                     found.Add($"{window.Tag}: {Describe(control)} at {area} runs past the {size.Width} x {size.Height} window");
                 }
 
-                if (control is ScrollViewer scroller && scroller.Extent.Width > scroller.Viewport.Width + 0.5)
+                // A text box scrolls its own line, and beside Live tuning's two panels a map's grid may scroll sideways in its pane.
+                if (control is ScrollViewer { TemplatedParent: not TextBox } scroller && scroller.Extent.Width > scroller.Viewport.Width + 0.5
+                    && scroller.Content is not MapGrid { Name: "LiveTuningGrid" })
                 {
                     found.Add($"{window.Tag}: {Describe(control)} scrolls sideways ({scroller.Extent.Width} in {scroller.Viewport.Width})");
                 }
@@ -209,9 +211,11 @@ public sealed class GateTests
             }
 
             if (child is Control control && control.Bounds.Width > 0 && control.Bounds.Height > 0
-                && control.TranslatePoint(default, (Visual)TopLevel.GetTopLevel(control)!) is { } origin)
+                && control.TranslatePoint(default, (Visual)TopLevel.GetTopLevel(control)!) is { } origin
+                && control.TranslatePoint(new Point(control.Bounds.Width, control.Bounds.Height), (Visual)TopLevel.GetTopLevel(control)!) is { } corner)
             {
-                yield return (control, new Rect(origin, control.Bounds.Size));
+                // Both corners as they are drawn: a scroll bar's thumb is scaled to a thin line until the pointer comes near.
+                yield return (control, new Rect(origin, corner));
             }
 
             if (child is ScrollContentPresenter)
@@ -277,11 +281,13 @@ public sealed class GateTests
     private static Visual Stop(Control control) =>
         control.GetVisualAncestors().OfType<ItemsControl>().FirstOrDefault(list => KeyboardNavigation.GetTabNavigation(list) == KeyboardNavigationMode.Once) ?? (Visual)control;
 
-    // The system's ring (5.1: 2 px of Ink1 outside the control, never Fluent's default adorner), or the grid's and the
-    // slider's own ring, drawn on:focus-visible.
+    // The system's ring (5.1: 2 px of Ink1 outside the control, never Fluent's default adorner), or the grid's, the
+    // slider's and a foldable title's own ring, drawn on:focus-visible.
     private static bool ShowsRing(Control focused) =>
         focused.Classes.Contains(":focus-visible")
         && (focused is MapGrid or ValueSlider
+            || focused.GetVisualDescendants().OfType<Border>().Any(border => border is { Name: "HeaderFocus", IsEffectivelyVisible: true, BorderThickness.Left: 2, BorderBrush: ISolidColorBrush own }
+                                                                             && own.Color == ThemeBrushes.Color(focused, "Ink1Color"))
             || AdornerLayer.GetAdornerLayer(focused)?.Children.Any(adorner => AdornerLayer.GetAdornedElement(adorner) is { } target
                                                                                && (target == focused || focused.IsVisualAncestorOf(target))
                                                                                && adorner is Border { BorderThickness.Left: 2, Margin.Left: -4, BorderBrush: ISolidColorBrush ring }
