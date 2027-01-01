@@ -44,6 +44,24 @@ public class TitleBarTests
     }
 
     [AvaloniaFact]
+    public void WhereTheSystemDrawsTheTitleBarTheHeaderHasNoWindowButtons()
+    {
+        var (window, _) = Show();
+        Assert.Equal(HostSystem.DrawsWindowFrame, window.Classes.Contains("systemframe"));
+        Assert.Equal(OperatingSystem.IsLinux(), HostSystem.DrawsWindowFrame);
+
+        window.Classes.Set("systemframe", true);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(Find.Named<Button>(window, "CloseButton").IsEffectivelyVisible);
+        Assert.Equal(new Thickness(16, 0), Find.Named<Border>(window, "TitleBar").Padding);
+        Screens.Save(window, "titlebar-linux");
+        window.Classes.Set("systemframe", false);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.True(Find.Named<Button>(window, "CloseButton").IsEffectivelyVisible);
+        Assert.Equal(new Thickness(16, 0, 146, 0), Find.Named<Border>(window, "TitleBar").Padding);
+    }
+
+    [AvaloniaFact]
     public void MinimizeMinimizes()
     {
         var (window, _) = Show();

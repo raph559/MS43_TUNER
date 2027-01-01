@@ -22,6 +22,16 @@
         <Style Selector="Window.maximized controls|StrokeIcon#MaximizeGlyph">
             <Setter Property="IsVisible" Value="False" />
         </Style>
+        <!-- The header leaves the window buttons their 146 px. Where the system draws the title bar (Linux) there are none. -->
+        <Style Selector="Border#TitleBar">
+            <Setter Property="Padding" Value="16,0,146,0" />
+        </Style>
+        <Style Selector="Window.systemframe Border#TitleBar">
+            <Setter Property="Padding" Value="16,0" />
+        </Style>
+        <Style Selector="Window.systemframe StackPanel#WindowButtons">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
         <Style Selector="controls|MapGrid#MapGrid">
             <Setter Property="HorizontalAlignment" Value="Left" />
         </Style>
@@ -51,7 +61,7 @@
     <Grid Name="RootGrid" RowDefinitions="Auto,*" Margin="{Binding $parent[Window].OffScreenMargin}">
         <!-- The header stands in for the title bar, as on the main window: its background moves the window. -->
         <Border Name="TitleBar" Height="48" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
-                Padding="16,0,146,0" PointerPressed="TitleBar_PointerPressed">
+                PointerPressed="TitleBar_PointerPressed">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
                 <controls:ItemGlyph Kind="{Binding Kind}" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}" />
                 <TextBlock Name="ItemTitle" Grid.Column="1" Classes="mono13" Text="{Binding Title}" VerticalAlignment="Center" Foreground="{DynamicResource Ink1Brush}" />

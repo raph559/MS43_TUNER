@@ -72,7 +72,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <ToggleButton Name="ThemeNight" Classes="seg" Content="Night" IsChecked="{Binding IsNightTheme}" />
                                 <ToggleButton Name="ThemeDay" Classes="seg" Content="Day" IsChecked="{Binding IsDayTheme}" />
-                                <ToggleButton Name="ThemeFollow" Classes="seg" Content="Follow Windows" IsChecked="{Binding IsFollowWindows}" />
+                                <ToggleButton Name="ThemeFollow" Classes="seg" Content="{x:Static local:HostSystem.FollowTheme}" IsChecked="{Binding IsFollowWindows}" />
                             </StackPanel>
                         </Border>
                         <TextBlock Text="Theme" />

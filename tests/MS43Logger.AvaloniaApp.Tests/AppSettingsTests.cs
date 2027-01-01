@@ -16,6 +16,17 @@ public sealed class AppSettingsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void AFolderTheSystemDoesNotGiveIsInTheHomeFolder()
+    {
+        // A new Linux account without ~/.config or ~/Documents: never a path from wherever the app was started.
+        Assert.Equal(Path.Combine("home", ".config"), HostSystem.FolderOr(string.Empty, "home", ".config"));
+        Assert.Equal("home", HostSystem.FolderOr(string.Empty, "home", string.Empty));
+        Assert.Equal("given", HostSystem.FolderOr("given", "home", ".config"));
+        Assert.True(Path.IsPathRooted(AppSettings.DefaultFolder));
+        Assert.True(Path.IsPathRooted(AppSettings.DefaultLogFolder));
+    }
+
     private string SettingsFile => Path.Combine(_folder, "settings.json");
 
     [Fact]

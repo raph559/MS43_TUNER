@@ -35,6 +35,8 @@ public static class ConnectionMessages
     public static ConnectionMessage NotConnected(Exception error, string port, string? csvPath) => error switch
     {
         CsvWriteException csv => new($"Not connected: cannot write {csv.Path} ({Reason(csv.InnerException ?? csv)}). Choose another file, then connect.", LiveAction.Browse),
+        _ when SerialPortAccess.IsNotAllowed(error) => new($"Not connected: {SerialPortAccess.NotAllowedText(port)}."),
+        _ when SerialPortAccess.IsMissing(error) => new($"Not connected: {port} is no longer there. Plug in the K-line cable, then rescan ports.", LiveAction.RescanPorts),
         UnauthorizedAccessException => new($"Not connected: {port} is in use by another program. Close it, then connect."),
         TimeoutException => new($"Not connected: the ECU did not answer on {port}. Turn the ignition on, then connect."),
         _ => new($"Not connected: {Reason(error)}."),

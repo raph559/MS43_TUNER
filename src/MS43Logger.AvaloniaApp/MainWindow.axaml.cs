@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         };
 
         UpdateWindowButtons();
+        Classes.Set("systemframe", HostSystem.DrawsWindowFrame);
         App.ThemeChanging += CaptureTheme;
         App.ThemeChanged += FadeTheme;
         shell.Tune.MapWindowOpened += (_, map) => ShowMapWindow(map);

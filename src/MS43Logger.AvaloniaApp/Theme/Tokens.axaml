@@ -11,7 +11,7 @@
     <FontFamily x:Key="DataFont">Bahnschrift, avares://Avalonia.Fonts.Inter/Assets#Inter</FontFamily>
     <!-- Scroll bars: 10 px when shown (Fluent's 16 px bar with arrows covered the grid's last row). -->
     <x:Double x:Key="ScrollBarSize">10</x:Double>
-    <FontFamily x:Key="MonoFont">Cascadia Mono, avares://Avalonia.Fonts.Inter/Assets#Inter</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, DejaVu Sans Mono, Liberation Mono, avares://Avalonia.Fonts.Inter/Assets#Inter</FontFamily>
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <Color x:Key="FrameColor">#F2F4F7</Color>

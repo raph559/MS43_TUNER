@@ -28,6 +28,17 @@
             <Setter Property="IsVisible" Value="False" />
         </Style>
 
+        <!-- The header leaves the window buttons their 146 px. Where the system draws the title bar (Linux) there are none. -->
+        <Style Selector="Border#TitleBar">
+            <Setter Property="Padding" Value="16,0,146,0" />
+        </Style>
+        <Style Selector="Window.systemframe Border#TitleBar">
+            <Setter Property="Padding" Value="16,0" />
+        </Style>
+        <Style Selector="Window.systemframe StackPanel#WindowButtons">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+
         <!-- Ink3 falls under 4.5:1 on the pressed overlay (4.20 Day, 3.79 Night), so the file line's labels rise to Ink2. -->
         <Style Selector="Button#FileMenuButton:pressed TextBlock.meta">
             <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}" />
@@ -92,9 +103,9 @@
     <!-- A maximized window without the system frame reaches past the screen edge by the frame's width; the margin pulls it back. -->
     <Grid Name="RootGrid" RowDefinitions="48,*,28" Margin="{Binding $parent[Window].OffScreenMargin}">
         <!-- Header. It is also the window's title bar: drag it to move, double-click it to maximize or restore.
-             The right padding leaves room for the window buttons, which sit above the dialog layer at the end of this grid. -->
+             Its right padding (the style) leaves room for the window buttons, which sit above the dialog layer at the end of this grid. -->
         <Border Name="TitleBar" Grid.Row="0" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
-                Padding="16,0,146,0" PointerPressed="TitleBar_PointerPressed">
+                PointerPressed="TitleBar_PointerPressed">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                 <StackPanel Name="Brand" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <shell:AppMark Name="AppMark" IsLive="{Binding Live.IsConnected}" Level="{Binding Live.EngineSpeedLevel}" />

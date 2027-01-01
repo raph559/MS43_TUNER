@@ -36,6 +36,7 @@ public partial class MapWindow : Window
         // The window is there to edit its grid: the grid has the keys from the start.
         Opened += (_, _) => this.FindControl<Controls.MapGrid>("MapGrid")?.Focus();
         UpdateWindowButtons();
+        Classes.Set("systemframe", HostSystem.DrawsWindowFrame);
     }
 
     private MapWindowViewModel? Map => DataContext as MapWindowViewModel;

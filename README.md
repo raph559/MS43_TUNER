@@ -6,14 +6,14 @@
 
 **Live logging, map editing, live tuning, bin compare and road performance tests for the Siemens MS43 ECU.**
 
-A Windows desktop app, command-line tool and Android app (phones and head units) for BMW's M54B22, M54B25 and M54B30 engines,<br>
+A desktop app for Windows and Linux, a command-line tool and an Android app (phones and head units) for BMW's M54B22, M54B25 and M54B30 engines,<br>
 on stock MS430069-family software or on MS43X001, the community firmware from the MS4X project.<br>
 Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin from [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM).
 
 [![CI](https://github.com/raph559/MS43_TUNER/actions/workflows/ci.yml/badge.svg)](https://github.com/raph559/MS43_TUNER/actions/workflows/ci.yml)
 [![MS43 Source Available License](https://img.shields.io/badge/license-MS43%20Source%20Available-blue.svg)](LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/)
-[![Platform: Windows & Android](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Android%20ARM64-0078D6.svg)](#what-you-need)
+[![Platform: Windows, Linux & Android](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20Android%20ARM64-0078D6.svg)](#what-you-need)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on%20Ko--fi-343B45?logo=kofi&logoColor=FF5E5B)](https://ko-fi.com/raph559)
 
 [What it does](#what-it-does) · [What you need](#what-you-need) · [Install](#install) · [First steps](#first-steps) · [Command line](#command-line-tool) · [Build and test](#build-and-test) · [Buy me a coffee](#buy-me-a-coffee)
@@ -25,23 +25,23 @@ Live tuning needs MS43X001 with the live-tuning overlay, built on your own bin f
 <img src="docs/screenshots/tune-map.png" alt="The Tune tab: the RON98 part-load ignition map as a colour grid, with edit tools above it and a 3D surface preview on the right">
 
 > [!WARNING]
-> The Windows desktop app never writes ECU flash. It saves edited bin files on your PC, and you flash them yourself with MS4X Flasher, which also corrects the checksum. Live tuning changes the ECU's RAM only, through the overlay, and a power cycle brings back the flashed values. Wheel power is an estimate, not a dyno figure. Use the Fun features and run performance tests only on a closed road or a track.
+> The desktop app never writes ECU flash. It saves edited bin files on your PC, and you flash them yourself with MS4X Flasher (a Windows program), which also corrects the checksum. Live tuning changes the ECU's RAM only, through the overlay, and a power cycle brings back the flashed values. Wheel power is an estimate, not a dyno figure. Use the Fun features and run performance tests only on a closed road or a track.
 
 ## Android app (phones and head units)
 
 MS43 Tuner ships a standalone ARM64 Android APK (`MS43Tuner-<version>-android-arm64.apk`) alongside
-the Windows builds, supporting Android 10 (API 29) or later with USB host mode. Layouts adapt for
+the desktop builds, supporting Android 10 (API 29) or later with USB host mode. Layouts adapt for
 both portrait phones and landscape head units, and the GPL-3.0 MS43X001 XDF is embedded inside the
 APK so first launch works out of the box without copying definitions.
 
 The [Android app](src/MS43Logger.Android/README.md) shares the desktop catalogue, file formats and
 live tuning logic, and also includes experimental calibration writing and full-image recovery (which
 can leave an ECU unable to start if interrupted). Phone USB adapters and background operation across
-devices still benefit from broader hardware testing. The Windows steps below apply to the desktop build.
+devices still benefit from broader hardware testing. The steps below are for the desktop app.
 
 ## What it does
 
-The window has six tabs: Live, Tune, Live tuning, Fun, Compare and Performance. Live tuning needs the overlay; Fun edits the open bin without it, and the ECU live with it. There are Night and Day themes (or follow Windows), and animations follow the Windows animation setting.
+The window has six tabs: Live, Tune, Live tuning, Fun, Compare and Performance. Live tuning needs the overlay; Fun edits the open bin without it, and the ECU live with it. There are Night and Day themes (or follow the system), and on Windows the animations follow its animation setting.
 
 ### Live
 
@@ -151,12 +151,12 @@ Time pulls, roll-ons and standing starts from the same data stream.
 
 | For | You need |
 |:---|:---|
-| **PC** | Windows 10 or 11, x64 |
-| **Cable** | A K+DCAN USB cable, or another K-line interface that holds 125000 baud reliably, set up as a COM port |
+| **PC** | Windows 10 or 11, or Linux with a desktop, x64 |
+| **Cable** | A K+DCAN USB cable, or another K-line interface that holds 125000 baud reliably, set up as a serial port (`COM3`, `/dev/ttyUSB0`) |
 | **Car** | A BMW with the Siemens MS43 ECU (M54B22, M54B25 or M54B30 engine) |
 | **ECU software** | MS43X001, or stock MS430069-family software with the MS4X extended logging patch: logging uses the MS4X logging command (`0B B0`) |
 | **Live tuning** | An MS43X001 bin with the live-tuning overlay, built on your own bin from [MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM) |
-| **Flashing** | MS4X Flasher, to flash the bins you edit |
+| **Flashing** | MS4X Flasher on Windows, to flash the bins you edit |
 | **Building** | The .NET 10 SDK, only to build from source |
 
 MS43 Tuner is developed in [MS43_EMULATOR](https://github.com/raph559/MS43_EMULATOR), which runs the real MS43X001 code, and on one car: an E46 M54B25 running a custom build of MS43X001 with the live-tuning overlay ([MS43X001_CUSTOM](https://github.com/raph559/MS43X001_CUSTOM)). The B22, B25 and B30 logging definitions for stock software come from MS4X; reports from other cars and engines are welcome.
@@ -170,6 +170,7 @@ Older releases: `v0.6.0` pairs with firmware `0.6`, `v0.5.0` pairs with firmware
 
 Download packages from the [Releases](https://github.com/raph559/MS43_TUNER/releases) page:
 - Windows (`win-x64`): `MS43Tuner-<version>-win-x64.zip` (desktop app) and `MS43Tuner-CLI-<version>-win-x64.zip` (command-line tool), self-contained single-file builds with `Siemens_MS43_MS43X001_512K_v1.0.0.xdf` included alongside the executables (not code-signed, so Windows SmartScreen may ask before first launch).
+- Linux (`linux-x64`): `MS43Tuner-<version>-linux-x64.tar.gz` (desktop app) and `MS43Tuner-CLI-<version>-linux-x64.tar.gz` (command-line tool), self-contained too. See [Linux](#linux).
 - Android (`ARM64`, Android 10+): `MS43Tuner-<version>-android-arm64.apk`, with the GPL-3.0 MS43X001 XDF embedded inside.
 
 Or build it from source:
@@ -180,6 +181,23 @@ cd MS43_TUNER
 dotnet build MS43Logger.sln
 dotnet run --project src/MS43Logger.AvaloniaApp
 ```
+
+### Linux
+
+```bash
+tar -xzf MS43Tuner-<version>-linux-x64.tar.gz
+./MS43Tuner-<version>-linux-x64/MS43Tuner
+```
+
+The app needs X11 (or XWayland), fontconfig, libICE and libSM, which desktop installs have.
+
+Linux gives serial ports to a group. Put your account in it once, then sign out and in again:
+
+```bash
+sudo usermod -aG dialout $USER    # the group is uucp on Arch
+```
+
+The cable then shows as `/dev/ttyUSB0` or similar. Logs go to `MS43 Logs` in your Documents folder, or in your home folder without one.
 
 ## First steps
 
@@ -211,7 +229,7 @@ dotnet run --project src/MS43Logger.AvaloniaApp
 
 ## Command-line tool
 
-The CLI logs without the desktop app, and reads or compares bins from a script. The published CLI is `MS43Logger.Cli.exe` (in the CLI zip of a release, or in `artifacts/publish/win-x64/cli` after a local build of the release files). From source, run `dotnet run --project src/MS43Logger.Cli --` followed by the same arguments.
+The CLI logs without the desktop app, and reads or compares bins from a script. The published CLI is `MS43Logger.Cli.exe` (in the CLI zip of a release, or in `artifacts/publish/win-x64/cli` after a local build of the release files), and `MS43Logger.Cli` on Linux, where the port is a path such as `/dev/ttyUSB0`. From source, run `dotnet run --project src/MS43Logger.Cli --` followed by the same arguments.
 
 ```powershell
 # List the channels of a bundled definition
@@ -241,7 +259,7 @@ MS43Logger.Cli.exe diff A.bin B.bin --xdf Siemens_MS43_MS43X001_512K.xdf
 
 | Option | Meaning |
 |---|---|
-| `--port COMx` | Serial port of the K-line cable. Required unless you only list channels. |
+| `--port COMx` | Serial port of the K-line cable (`/dev/ttyUSB0` on Linux). Required unless you only list channels. |
 | `--variant NAME` | Bundled definition: `b22`, `b25`, `b30` or `ms43x`. Default `b30`. |
 | `--definition PATH` | Use your own ADX file instead of a bundled one. |
 | `--channel NAME` | Pick channels by ID or title. Repeat for more. Default: all. |
@@ -272,12 +290,18 @@ powershell -ExecutionPolicy Bypass -File scripts/Publish-Windows.ps1
 
 This publishes the desktop app and the CLI as self-contained single-file win-x64 builds into `artifacts/publish/win-x64/desktop` and `artifacts/publish/win-x64/cli`.
 
+```bash
+scripts/publish-linux.sh v0.7.0
+```
+
+This publishes both for linux-x64 and packs them as `artifacts/*.tar.gz`, on Linux or in Git Bash on Windows. `scripts/check-linux.sh v0.7.0` then runs them from the archives, on Linux with `xvfb-run`.
+
 <details>
 <summary>Project layout</summary>
 
 ```text
 src/MS43Logger.Core/                DS2 session, ADX decoding, XDF reader, bin editing and compare, performance maths
-src/MS43Logger.AvaloniaApp/         the Windows desktop app, MS43 Tuner
+src/MS43Logger.AvaloniaApp/         the desktop app, MS43 Tuner (Windows and Linux)
 src/MS43Logger.Cli/                 the command-line tool
 src/MS43Logger.Mobile/              shared mobile logic and bundled MS43X001 XDF resource
 src/MS43Logger.Android/             Android app for phones and head units (ARM64)
@@ -290,7 +314,7 @@ docs/screenshots/                   images for this README
 scripts/                            release packaging and the live-inputs generator
 ```
 
-Settings and saved performance results live in `%AppData%\MS43Tuner`.
+Settings and saved performance results live in `%AppData%\MS43Tuner`, and in `~/.config/MS43Tuner` on Linux.
 
 </details>
 
@@ -307,7 +331,7 @@ The logging definitions in [`definitions/`](definitions) are by the MS4x Dev Tea
 
 The MS43X001 logging definition is GPL-3.0, as MS4X publishes it in [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware). The three Extended Log files have no stated license. Check your redistribution rights with MS4X before sharing builds that include them. [NOTICE.md](NOTICE.md) lists the separate terms for the definitions and dependencies.
 
-The MS43X001 map definition ([`definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf`](definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf) by the MS4x Dev Team: 1479 tables, 2293 constants, `BASEOFFSET` 0x70000, GPL-3.0 from [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware)) is bundled in this repository, included in the Windows release zips and embedded in the Android APK. Stock MS430069 XDFs have no stated license and are not included. Tune and Compare read TunerPro XDF files and are tested with this one. The live cursor's rules ([`definitions/ms43x001_map_use.json`](definitions/ms43x001_map_use.json) and [`definitions/ms43x001_live_inputs.json`](definitions/ms43x001_live_inputs.json)) are written for MS43X001 only; the firmware notes behind them are in [`docs/firmware/map-use`](docs/firmware/map-use).
+The MS43X001 map definition ([`definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf`](definitions/Siemens_MS43_MS43X001_512K_v1.0.0.xdf) by the MS4x Dev Team: 1479 tables, 2293 constants, `BASEOFFSET` 0x70000, GPL-3.0 from [MS43X-Custom-Firmware](https://github.com/ms4x-net/MS43X-Custom-Firmware)) is bundled in this repository, included in the Windows and Linux releases and embedded in the Android APK. Stock MS430069 XDFs have no stated license and are not included. Tune and Compare read TunerPro XDF files and are tested with this one. The live cursor's rules ([`definitions/ms43x001_map_use.json`](definitions/ms43x001_map_use.json) and [`definitions/ms43x001_live_inputs.json`](definitions/ms43x001_live_inputs.json)) are written for MS43X001 only; the firmware notes behind them are in [`docs/firmware/map-use`](docs/firmware/map-use).
 
 Bins are never committed. Keep your own bins and any stock XDFs out of issues and pull requests.
 

@@ -46,10 +46,10 @@ public sealed class AppSettings
         Converters = { new LenientEnum<ThemeMode>(), new LenientEnum<ReadoutsMode>(), new LenientEnum<TrailMode>(), new LenientEnum<ItemSort>(), new LenientEnum<DeltaMode>(), new LenientEnum<EditAxis>() },
     };
 
-    public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MS43Tuner");
+    public static string DefaultFolder => Path.Combine(HostSystem.Folder(Environment.SpecialFolder.ApplicationData, ".config"), "MS43Tuner");
 
     /// <summary>Where new, automatically named CSV logs go unless the Settings dialog names another folder.</summary>
-    public static string DefaultLogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MS43 Logs");
+    public static string DefaultLogFolder => Path.Combine(HostSystem.Folder(Environment.SpecialFolder.MyDocuments, string.Empty), "MS43 Logs");
 
     [JsonIgnore]
     public string Folder { get; private set; } = DefaultFolder;

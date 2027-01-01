@@ -74,7 +74,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     private DateTimeOffset _sessionStart;
     private DateTimeOffset? _lastSampleAt;
     private DispatcherTimer _staleTimer;
-    private static readonly ConnectionMessage NoPort = new("No COM port found. Plug in the K-line cable, then rescan ports.", LiveAction.RescanPorts);
+    private static readonly ConnectionMessage NoPort = new($"No {HostSystem.SerialPortName} found. Plug in the K-line cable, then rescan ports.", LiveAction.RescanPorts);
     private readonly RunClock _runClock = new();
     private AdxDefinition _currentDefinition;
 
@@ -688,7 +688,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
         PreviewChannels();
     }
 
-    /// <summary>Lists the COM ports again; with none, the banner says to plug in the cable.</summary>
+    /// <summary>Lists the serial ports again; with none, the banner says to plug in the cable.</summary>
     public void RefreshPorts()
     {
         AvailablePorts = new ObservableCollection<string>(_ports());
@@ -735,7 +735,7 @@ public class MainWindowViewModel : INotifyPropertyChanged
     {
         if (string.IsNullOrWhiteSpace(SelectedPort))
         {
-            StatusText = "Select a valid COM port before connecting.";
+            StatusText = $"Select a valid {HostSystem.SerialPortName} before connecting.";
             return;
         }
 

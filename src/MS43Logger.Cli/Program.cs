@@ -135,7 +135,9 @@ static int Run(string[] args)
     }
     catch (Exception exception)
     {
-        Console.Error.WriteLine($"Error: {exception.Message}");
+        var port = args.SkipWhile(arg => arg != "--port").Skip(1).FirstOrDefault() ?? "the port";
+        Console.Error.WriteLine("Error: " + (SerialPortAccess.IsNotAllowed(exception) ? SerialPortAccess.NotAllowedText(port) + "."
+            : SerialPortAccess.IsMissing(exception) ? $"there is no port {port}." : exception.Message));
         return 1;
     }
 }

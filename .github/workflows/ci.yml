@@ -54,6 +54,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish, pack and run both programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libice6 libsm6 libfontconfig1
+          scripts/publish-linux.sh ci
+          scripts/check-linux.sh ci
+
   android:
     name: Android ARM64
     runs-on: windows-latest

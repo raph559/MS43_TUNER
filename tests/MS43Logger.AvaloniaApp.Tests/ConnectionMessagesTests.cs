@@ -23,6 +23,21 @@ public class ConnectionMessagesTests
             "Not connected: COM1 is in use by another program. Close it, then connect.", LiveAction.None
         },
         {
+            // Linux, an account outside the port's group: .NET throws the same exception, with EACCES inside.
+            ConnectionMessages.NotConnected(new UnauthorizedAccessException("Access to the port '/dev/ttyUSB0' is denied.", new IOException("Permission denied", 13)), "/dev/ttyUSB0", Csv),
+            "Not connected: Linux does not let this account use /dev/ttyUSB0. Add it to the dialout group (uucp on Arch), then sign in again.", LiveAction.None
+        },
+        {
+            // Linux, a cable that was unplugged since the ports were listed (ENOENT).
+            ConnectionMessages.NotConnected(new UnauthorizedAccessException("Access to the port '/dev/ttyUSB0' is denied.", new IOException("No such file or directory", 2)), "/dev/ttyUSB0", Csv),
+            "Not connected: /dev/ttyUSB0 is no longer there. Plug in the K-line cable, then rescan ports.", LiveAction.RescanPorts
+        },
+        {
+            // Linux, a port another program holds (EBUSY).
+            ConnectionMessages.NotConnected(new UnauthorizedAccessException("Access to the port '/dev/ttyUSB0' is denied.", new IOException("Device or resource busy", 16)), "/dev/ttyUSB0", Csv),
+            "Not connected: /dev/ttyUSB0 is in use by another program. Close it, then connect.", LiveAction.None
+        },
+        {
             ConnectionMessages.NotConnected(new TimeoutException("The operation has timed out."), "COM1", Csv),
             "Not connected: the ECU did not answer on COM1. Turn the ignition on, then connect.", LiveAction.None
         },
