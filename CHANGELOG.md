@@ -6,7 +6,9 @@ All notable changes to MS43 Tuner are recorded in this file. The format is based
 
 ## [Unreleased]
 
-Version 0.7.0, for firmware 0.7.
+## [0.7.0-rc.1] - 2027-01-02
+
+Release candidate 1 of version 0.7.0, for firmware 0.7.
 
 ### Added
 
@@ -229,7 +231,8 @@ The first release: logging, the Tune and Compare tabs, live tuning and the Fun t
 - The Definition and Port pickers in the header open again: only the header's background drags the window.
 - Clicking a row in the Tune rail or the Compare list no longer moves the list: the clicked row stays where it was while Recent grows or the list is rebuilt.
 
-[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.6.5-rc.1...HEAD
+[Unreleased]: https://github.com/raph559/MS43_TUNER/compare/v0.7.0-rc.1...HEAD
+[0.7.0-rc.1]: https://github.com/raph559/MS43_TUNER/compare/v0.6.5-rc.1...v0.7.0-rc.1
 [0.6.5-rc.1]: https://github.com/raph559/MS43_TUNER/compare/v0.6.1...v0.6.5-rc.1
 [0.6.1]: https://github.com/raph559/MS43_TUNER/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/raph559/MS43_TUNER/compare/v0.5.0...v0.6.0
