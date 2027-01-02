@@ -33,6 +33,8 @@ Version 0.7.0, for firmware 0.7.
 - A live session no longer fails to open when one request is lost while the engine runs: the app asks once more.
 - The header no longer says Saved when only a Fun setting of the open bin changed.
 - When the ECU holds the calibration of another firmware, Live tuning and Fun say so and ask for the complete bin, instead of an unsupported layout.
+- Android: a calibration backup made under another firmware is no longer written back, because the three-slot firmware in the ECU would not find slots 2 and 3 in it. The app says so before it writes anything.
+- Android: after a complete write, the app no longer asks to finish an older calibration write.
 
 ## [0.6.5-rc.1] - 2026-12-30
 

@@ -42,7 +42,8 @@ public interface IWriteHost
 /// fails.</item>
 /// <item>A write that stops after the erase leaves the ECU waiting in its boot block: the image is kept on the unit
 /// (<see cref="Pending"/>) and <see cref="WriteAgainAsync"/> writes it again, from that state too.
-/// <see cref="RestoreAsync"/> writes the latest backup back.</item>
+/// <see cref="RestoreAsync"/> writes the latest backup back. Both first check that the image goes with the program in the
+/// ECU: a three-slot firmware finds its slots in a calibration of its own kind only.</item>
 /// </list>
 /// </summary>
 public sealed class PermanentWriteController
@@ -210,6 +211,7 @@ public sealed class PermanentWriteController
         var image = File.ReadAllBytes(path);
         return RunAsync(line =>
         {
+            CheckSlots(line, image, "The write that did not finish");
             Write(new CalibrationWriter(line), image);
             return "The calibration was written again.";
         });
@@ -223,9 +225,23 @@ public sealed class PermanentWriteController
         var image = File.ReadAllBytes(path);
         return RunAsync(line =>
         {
+            CheckSlots(line, image, $"The backup of {BackupTime(path)}");
             Write(new CalibrationWriter(line), image);
             return $"The backup of {BackupTime(path)} was written back.";
         });
+    }
+
+    /// <summary>
+    /// Stops before anything is written when the ECU's three-slot firmware would not find its slots in
+    /// <paramref name="image"/>. The ECU answers this read while it waits in its boot block too. A firmware without slots
+    /// takes any calibration.
+    /// </summary>
+    private static void CheckSlots(IDs2Line line, byte[] image, string what)
+    {
+        var marker = line.Read(OverlayMapSwitch.ProgramMarkerAddress, 8);
+        if (!OverlayMapSwitch.HasSignature(marker)) return;
+        if (!image.AsSpan(OverlayMapSwitch.CalibrationMarkerAddress - CalibrationWriter.Start, marker.Length).SequenceEqual(marker))
+            throw new InvalidDataException($"{what} was made under another firmware: the one in the ECU would not find slots 2 and 3 in it. Nothing was written.");
     }
 
     /// <summary>"14 Nov 2026, 18:42" from a backup's name.</summary>
@@ -344,6 +360,7 @@ public sealed class PermanentWriteController
                 throw;
             }
             File.Delete(PendingFullPath);
+            File.Delete(PendingPath);                    // the ECU holds a whole calibration again
             return $"{image.Name} was written whole.";
         });
     }

@@ -171,6 +171,64 @@ public sealed class MapSwitchMobileTests : IDisposable
             calibration[Own(0x71358) - CalibrationWriter.Start], calibration[Own(0x71362) - CalibrationWriter.Start]));
     }
 
+    /// <summary>A backup, or the image of a write that did not finish, only goes back under the firmware whose slots it has.</summary>
+    [Theory]
+    [InlineData(1, MapSwitchMode.Live, false)]      // made under firmware 0.5 to 0.6.5
+    [InlineData(2, MapSwitchMode.Pedal, false)]     // the same version, built for the pedals
+    [InlineData(0, MapSwitchMode.Live, false)]      // an MS43X001 without slots
+    [InlineData(2, MapSwitchMode.Live, true)]
+    public async Task ACalibrationOfAnotherFirmware_IsNotWrittenBack(int layout, MapSwitchMode mode, bool written)
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(slots: SlotLayout.V2);
+        PrepareChecksumsAndTags(image);
+        var saved = image.AsSpan(CalibrationWriter.Start, CalibrationWriter.Size).ToArray();
+        var marker = SlotLayout.For((byte)layout) is { } slots ? OverlayMapSwitch.Marker(slots, mode) : Enumerable.Repeat((byte)0xFF, 8).ToArray();
+        marker.CopyTo(saved, OverlayMapSwitch.CalibrationMarkerAddress - CalibrationWriter.Start);
+        var folder = Path.Combine(_folder, $"restore-{layout}-{mode}");
+        var fun = new FunController(Xdf.Value);
+        foreach (var again in new[] { false, true })
+        {
+            var ecu = new FakeFlashEcu((byte[])image.Clone(), 1, MapSwitchMode.Live, SlotLayout.V2);
+            var writer = new PermanentWriteController(fun, new LiveMapsController(fun), new FakeWriteHost(ecu), folder, a => a());
+            File.WriteAllBytes(again ? Path.Combine(folder, "pending-calibration.bin")
+                : Path.Combine(writer.BackupFolder, "calibration-20261114-184200-0123abcd.bin"), saved);
+            await (again ? writer.WriteAgainAsync() : writer.RestoreAsync());
+            Assert.Equal(written ? PermanentWriteState.Done : PermanentWriteState.Failed, writer.State);
+            Assert.Equal(written, ecu.Erased);
+            if (!written)
+                Assert.Equal((again ? "The write that did not finish" : "The backup of 14 Nov 2026, 18:42")
+                    + " was made under another firmware: the one in the ECU would not find slots 2 and 3 in it. Nothing was written.", writer.StatusText);
+        }
+
+        // A program without slots takes it as before.
+        var plain = (byte[])image.Clone();
+        Array.Fill(plain, (byte)0xFF, OverlayMapSwitch.ProgramMarkerFileOffset, 8);
+        var single = new FakeFlashEcu(plain, 1, MapSwitchMode.Live, withSlots: false);
+        var restore = new PermanentWriteController(fun, new LiveMapsController(fun), new FakeWriteHost(single), folder, a => a());
+        await restore.RestoreAsync();
+        Assert.True(restore.State == PermanentWriteState.Done, restore.StatusText);
+    }
+
+    [Fact]
+    public async Task AWholeWriteEndsTheCalibrationWriteThatWasWaiting()
+    {
+        var image = FakeOverlayEcu.MapSwitchImage(slots: SlotLayout.V2);
+        PrepareChecksumsAndTags(image);
+        PrepareProgram(image);
+        var fun = new FunController(Xdf.Value);
+        var folder = Path.Combine(_folder, "whole");
+        var ecu = new FakeFlashEcu((byte[])image.Clone(), 1, MapSwitchMode.Live, SlotLayout.V2);
+        var writer = new PermanentWriteController(fun, new LiveMapsController(fun), new FakeWriteHost(ecu), folder, a => a());
+        File.WriteAllBytes(Path.Combine(folder, "pending-calibration.bin"), new byte[CalibrationWriter.Size]);
+        Assert.NotNull(writer.Pending);
+        Assert.Null(writer.AddRecoveryImage(new MemoryStream(image), "whole.bin"));
+        await writer.FullWriteAsync(Assert.Single(writer.RecoveryImages));
+        Assert.True(writer.State == PermanentWriteState.Done, writer.StatusText);
+        Assert.Equal(image, ecu.Flash);
+        Assert.Null(writer.Pending);
+        Assert.Null(writer.PendingFull);
+    }
+
     [Fact]
     public async Task Firmware06MapSwitch_Exposes15NewMapsAndTracksSlotScopeFor183And185()
     {
@@ -247,6 +305,25 @@ public sealed class MapSwitchMobileTests : IDisposable
         sums.Fix(image.AsSpan(CalibrationWriter.Start, CalibrationWriter.Size));
     }
 
+    /// <summary>The program's tag, sum and CRCs over the shortest ranges that verify, for a full write of the image.</summary>
+    private static void PrepareProgram(byte[] image)
+    {
+        image[0x6FFF0] = 0x90; image[0x6FFF1] = 0x48; image[0x6FFF2] = 0x24; image[0x6FFF3] = 0x42;
+        Array.Fill(image, (byte)0xFF, 0x6FFF4, 12);
+        // The sum of two empty ranges is its seed, and a CRC of no range is its seed as well.
+        foreach (var at in new[] { 0x6FDAE, 0x6FDB2 }) BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at), 0x23456789u);
+        image.AsSpan(0x6FDBE, 16).Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(0x6ED42), 0x06ED64u);
+        foreach (var at in new[] { 0x6ED64, 0x6FDE0 }) BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(at), 0xCAFE);
+        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(0x6FDE2), 0);
+        // One boot byte equal to the CRC's seed gives 0.
+        image[0x3000] = 0xAB;
+        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(0x3FE6), 0x00AB);
+        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(0x3C24), 0);
+        foreach (var at in new[] { 0x3C28, 0x3C2C }) BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(at), 0x3000u);
+        Assert.Empty(FlashChecksums.Failing(image));
+    }
+
     private sealed class RecordingWatch : IWatchTarget
     {
         public List<uint?> Calls { get; } = [];
@@ -263,9 +340,9 @@ public sealed class MapSwitchMobileTests : IDisposable
         public Task<T> RunExclusiveAsync<T>(Func<IDs2Line, T> work, string busy, string afterwards) => Task.FromResult(work(line));
     }
 
-    private sealed class FakeFlashEcu(byte[] image, int activeSlot, MapSwitchMode mode, SlotLayout? slots = null) : IDs2Line
+    private sealed class FakeFlashEcu(byte[] image, int activeSlot, MapSwitchMode mode, SlotLayout? slots = null, bool withSlots = true) : IDs2Line
     {
-        private readonly byte[] _cal = image.AsSpan(CalibrationWriter.Start, CalibrationWriter.Size).ToArray();
+        public byte[] Flash { get; } = (byte[])image.Clone();
         public bool Erased { get; private set; }
         public byte[]? WrittenCalibration { get; private set; }
         public long MonotonicMilliseconds => 0;
@@ -279,11 +356,9 @@ public sealed class MapSwitchMobileTests : IDisposable
                 BinaryPrimitives.WriteUInt16LittleEndian(s, OverlayMapSwitch.EncodeSlot(activeSlot));
                 return s;
             }
-            if (address >= OverlayMapSwitch.ProgramMarkerAddress && address < OverlayMapSwitch.ProgramMarkerAddress + 8)
+            if (withSlots && address >= OverlayMapSwitch.ProgramMarkerAddress && address < OverlayMapSwitch.ProgramMarkerAddress + 8)
                 return OverlayMapSwitch.Marker(slots ?? SlotLayout.V1, mode).AsSpan(address - OverlayMapSwitch.ProgramMarkerAddress, count).ToArray();
-            if (address >= CalibrationWriter.Start && address + count <= CalibrationWriter.End)
-                return _cal.AsSpan(address - CalibrationWriter.Start, count).ToArray();
-            return image.AsSpan(address & 0x7FFFF, count).ToArray();
+            return Flash.AsSpan(address & 0x7FFFF, count).ToArray();
         }
 
         public byte[] Request(IReadOnlyList<byte> request, int listenMilliseconds = 400)
@@ -291,25 +366,27 @@ public sealed class MapSwitchMobileTests : IDisposable
             var p = request.ToArray();
             if (p is [0x90, 0x42, 0x4D, 0x57, 0x01]) return Frame([0xA0, 0x10, 0x20, 0x30, 0x40]);
             if (p is [0x90, ..]) return Frame([0xA0]);
+            // The program at 09:0000 to 0E:FFFF, the calibration at 07:0000.
+            static (int From, int Size) Area(int segment) => segment == 7 ? (0x70000, 0x10000) : (0x10000, 0x60000);
             if (p is [0x07, 0x06, var e2, var e1, var e0, 0x00])
             {
                 Erased = true;
-                Array.Fill(_cal, (byte)0xFF);
+                Flash.AsSpan(Area(e2).From, Area(e2).Size).Fill(0xFF);
                 return Frame([0xA0, 0x06, e2, e1, e0, 0x00, 0x01]);
             }
             if (p is [0x07, 0x02, var a2, var a1, var a0, var n, ..])
             {
                 var addr = a2 << 16 | a1 << 8 | a0;
-                p.AsSpan(6, n).CopyTo(_cal.AsSpan(addr - CalibrationWriter.Start));
+                p.AsSpan(6, n).CopyTo(Flash.AsSpan(addr & 0x7FFFF));
                 return Frame([0xA0, 0x02, a2, a1, a0, n, 0x01]);
             }
             if (p is [0x07, 0x0F, var f2, var f1, var f0, 0x00])
             {
                 if (Erased)
                 {
-                    _cal[0xFFF0] = 0x42; _cal[0xFFF1] = 0x24; _cal[0xFFF2] = 0x48; _cal[0xFFF3] = 0x90;
-                    Array.Fill(_cal, (byte)0xFF, 0xFFF4, 12);
-                    WrittenCalibration = (byte[])_cal.Clone();
+                    byte[] tag = f2 == 7 ? [0x42, 0x24, 0x48, 0x90] : [0x90, 0x48, 0x24, 0x42];
+                    tag.CopyTo(Flash, Area(f2).From + Area(f2).Size - 16);
+                    if (f2 == 7) WrittenCalibration = Flash.AsSpan(CalibrationWriter.Start, CalibrationWriter.Size).ToArray();
                 }
                 return Frame([0xA0, 0x0F, f2, f1, f0, 0x00, 0x01]);
             }
