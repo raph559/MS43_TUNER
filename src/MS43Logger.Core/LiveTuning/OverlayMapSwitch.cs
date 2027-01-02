@@ -102,14 +102,13 @@ public static class OverlayMapSwitch
         var program = line.Read(ProgramMarkerAddress, 8);
         if (!HasSignature(program)) return null;
 
-        var parsed = ParseMarker(program);
-        var calibration = line.Read(CalibrationMarkerAddress, 8);
-        if (parsed is null || !program.AsSpan().SequenceEqual(calibration))
-        {
-            problem = "Unsupported or mismatched three-slot map-switch layout.";
-            return null;
-        }
-        return parsed;
+        if (ParseMarker(program) is not { } parsed)
+            problem = $"This app does not know how {header.Name} on this ECU lays out its slots. Update MS43 Tuner. No live commands will be sent.";
+        else if (!program.AsSpan().SequenceEqual(line.Read(CalibrationMarkerAddress, 8)))
+            problem = $"The calibration in the ECU was made for another firmware: its slots are not where {header.Name} reads them. "
+                + "Write the complete bin, then connect again. No live commands will be sent.";
+        else return parsed;
+        return null;
     }
 
     /// <summary>Detects a valid, matching <c>H4SW</c> marker pair inside a 512 KiB bin image; null when absent or invalid.</summary>

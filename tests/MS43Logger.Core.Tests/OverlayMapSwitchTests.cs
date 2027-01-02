@@ -158,16 +158,29 @@ public sealed class OverlayMapSwitchTests
         Assert.Equal(6, open.Length);
     }
 
-    [Fact]
-    public void MismatchedCalibrationMarker_IsRejectedAtDetect()
+    /// <summary>A calibration written on its own from another firmware, or a firmware newer than the app: each says what to do.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACalibrationOrALayoutTheAppCannotUse_IsNamedAtDetect(bool unknownLayout)
     {
-        var image = FakeOverlayEcu.MapSwitchImage(MapSwitchMode.Live);
-        var ecu = FakeOverlayEcu.MapSwitch(image, MapSwitchMode.Live);
-        ecu.CalibrationMarkerOverride = OverlayMapSwitch.Marker(SlotLayout.V1, MapSwitchMode.Pedal);
+        var image = FakeOverlayEcu.MapSwitchImage(slots: SlotLayout.V2);
+        var ecu = FakeOverlayEcu.MapSwitchFw07(image);
+        var marker = OverlayMapSwitch.Marker(SlotLayout.V2, MapSwitchMode.Live);
+        if (unknownLayout)
+        {
+            marker[4] = 9;
+            ecu.ProgramMarkerOverride = marker;
+        }
+        ecu.CalibrationMarkerOverride = unknownLayout ? marker : OverlayMapSwitch.Marker(SlotLayout.V1, MapSwitchMode.Live);
 
         var detection = new OverlayClient(ecu).Detect();
-        Assert.NotNull(detection.Problem);
-        Assert.Contains("map-switch", detection.Problem, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(unknownLayout
+            ? "This app does not know how firmware 0.7 on this ECU lays out its slots. Update MS43 Tuner. No live commands will be sent."
+            : "The calibration in the ECU was made for another firmware: its slots are not where firmware 0.7 reads them. "
+                + "Write the complete bin, then connect again. No live commands will be sent.", detection.Problem);
+        Assert.Null(detection.MapSwitch);
+        Assert.DoesNotContain(ecu.Requests, request => request is [0x6D, ..]);
     }
 
     [Fact]
