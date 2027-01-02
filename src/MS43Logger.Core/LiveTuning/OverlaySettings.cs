@@ -80,7 +80,7 @@ public static class OverlaySettings
         new("lc_wheel_step", "Launch rpm per press of + or \u2212", 1, new("Launch rpm per press of + or \u2212",
             "While launch control holds the engine, each press of + or \u2212 on the steering wheel moves the launch rpm by this much, "
                 + "between 1,280 rpm and the first gear's limit. 0 leaves the buttons alone. The rpm returns to the engine speed "
-                + "limit above at key-off and when the slot changes.",
+                + "limit above when the engine stops and when the slot changes.",
             "rpm", "32*X", 0, 256, 0, LaunchCategory)),
     }, "A change takes effect the next time launch control arms. The live settings fall back to the flashed ones 3 s after the app goes quiet.");
 

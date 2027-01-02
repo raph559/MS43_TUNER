@@ -11,7 +11,7 @@ Version 0.7.0, for firmware 0.7.
 ### Added
 
 - **Firmware 0.7**: each slot of a three-slot bin has its own pedal response, rev limits and cut type for a manual and an automatic gearbox, fuel, pops & bangs, downshift blip and launch control. The app reads, edits, copies and writes all of them in the slot in use. Firmware 0.6.5 and earlier work as before.
-- **Change slot from the app**: Slot 1, 2 and 3 on Live tuning and Fun, on the desktop and on Android, with the engine stopped or running. When the ECU keeps its slot, the app says why: the pedal, a launch feature, a rev cut, another fuel or live edits. This needs firmware 0.7.
+- **Change slot from the app**: Slot 1, 2 and 3 on Live tuning and Fun, on the desktop and on Android, with the engine stopped or running. When the ECU keeps its slot, the app says why: the pedal, an rpm at that slot's limit, a launch feature, a rev cut, another fuel or live edits. This needs firmware 0.7.
 - **Fun edits the slot you choose** of an open three-slot bin, without a car. The hardcut shows the limits of a manual or of an automatic gearbox.
 - **Launch control** can arm on the brake instead of the clutch, and the steering wheel's + and − can move its rpm by the step you set (firmware 0.7).
 - **Compare two slots** of one bin, or a slot of each bin. The list names every difference, the Fun settings included, and copies one item or all of them into the slot you chose as one undo step. This is also how to bring a slot's settings over from an older bin.

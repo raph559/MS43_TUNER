@@ -108,6 +108,8 @@ public sealed class Firmware07Tests
     [InlineData(OverlayReason.Pedal, "release the accelerator pedal")]
     [InlineData(OverlayReason.Busy, "a slot menu, cruise control, a launch feature, pops, a blip or a rev cut is active")]
     [InlineData(OverlayReason.Fuel, "that slot is for another fuel; stop the engine first")]
+    [InlineData(OverlayReason.RpmLimit, "the engine is at that slot's rpm limit or above it; let the rpm drop first")]
+    [InlineData(OverlayReason.NoSlots, "the calibration in the ECU has no slots 2 and 3 for this firmware; write the complete bin")]
     public async Task ARefusedChangeSaysWhatToDoAndKeepsTheSlot(OverlayReason reason, string why)
     {
         var (ecu, _) = Ecu();

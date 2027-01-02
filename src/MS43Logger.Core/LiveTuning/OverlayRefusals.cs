@@ -26,6 +26,8 @@ public static class OverlayRefusals
         OverlayReason.Pedal => "release the accelerator pedal",
         OverlayReason.Busy => "a slot menu, cruise control, a launch feature, pops, a blip or a rev cut is active",
         OverlayReason.Fuel => "that slot is for another fuel; stop the engine first",
+        OverlayReason.RpmLimit => "the engine is at that slot's rpm limit or above it; let the rpm drop first",
+        OverlayReason.NoSlots => "the calibration in the ECU has no slots 2 and 3 for this firmware; write the complete bin",
         _ => Of(reason),
     };
 }

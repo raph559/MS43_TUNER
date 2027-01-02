@@ -44,6 +44,12 @@ public enum OverlayReason : byte
 
     /// <summary>Slot change, from firmware 0.7 on: the other slot is for another fuel and the engine turns.</summary>
     Fuel,
+
+    /// <summary>Slot change, from firmware 0.7 on: the engine turns at or above the other slot's rpm limit.</summary>
+    RpmLimit,
+
+    /// <summary>Slot change, from firmware 0.7 on: the calibration in the ECU lacks the banks this firmware reads slots 2 and 3 from.</summary>
+    NoSlots,
 }
 
 /// <summary>One map's state, place in the copy area, and CRC-32 of its last verified complete content.</summary>
